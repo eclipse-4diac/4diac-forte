@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2010-2014 fortiss, TU Wien ACIN and Profactor GmbH.
+ * Copyright (c) 2010-2014 fortiss, TU Wien ACIN, Profactor GmbH, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -12,6 +12,7 @@
  *    Michael Hofmann - rework communication infrastructure
  *    Ingo Hegny - fix doxygen-documentation inconsistencies
  *    Martin Melik-Merkumians - add serial communication layer for ONE input and ONE output
+ *    Tim Grocki - add flush() for dropping partially received data
  *******************************************************************************/
 #ifndef _COMLAYER_H_
 #define _COMLAYER_H_
@@ -62,6 +63,15 @@ namespace forte::com_infra {
        * This function shall be used for finishing the data reception.
        */
       virtual EComResponse processInterrupt();
+
+      /*!\brief Drop partially received data
+       *
+       * The layer that holds the connection calls this on itself when the connection to the peer is gone, so that data
+       * of a later connection does not continue an incomplete message of the previous one. The connection itself is not
+       * changed. The default implementation forwards the call to the top layer; overrides drop their own partial data
+       * and call CComLayer::flush() to keep forwarding it.
+       */
+      virtual void flush();
 
       /*!\brief get the top layer
        */

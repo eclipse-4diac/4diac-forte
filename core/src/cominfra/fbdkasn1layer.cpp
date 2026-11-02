@@ -1,6 +1,6 @@
 /*******************************************************************************
  * Copyright (c) 2010-2013 TU Wien ACIN, Profactor GmbH, nxtControl GmbH
- *               2023 Martin Erich Jobst
+ *               2023 Martin Erich Jobst, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -13,6 +13,7 @@
  *    Martin Melik Merkumians
  *      - initial implementation, rework communication infrastructure, bug fixes
  *    Martin Jobst - account for new FB layout and varying data type size
+ *    Tim Grocki - drop partial ASN.1 receive state on flush
  *******************************************************************************/
 #include "fbdkasn1layer.h"
 
@@ -88,6 +89,13 @@ namespace forte::com_infra {
 
   void CFBDKASN1ComLayer::closeConnection() {
     // We don't need to do anything specific on closing
+  }
+
+  void CFBDKASN1ComLayer::flush() {
+    // The next received byte starts a new message at the first RD.
+    mDeserBufPos = 0;
+    mDOPos = 0;
+    CComLayer::flush();
   }
 
   void CFBDKASN1ComLayer::resizeDeserBuffer(unsigned int pa_size) {
