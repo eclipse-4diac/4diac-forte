@@ -8,6 +8,7 @@
 #
 # Contributors:
 #    Malte Grave - initial API and implementation
+#    Thomas Oellinger - IO mapper tests
 # *******************************************************************************/
 
 if (NOT FORTE_IO)
@@ -15,3 +16,4 @@ if (NOT FORTE_IO)
  endif ()
 
 forte_test_add_sourcefile_cpp(ioconfigfbcontrollertests.cpp)
+forte_test_add_sourcefile_cpp(io_mapper_tests.cpp)
