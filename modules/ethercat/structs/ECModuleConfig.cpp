@@ -17,11 +17,11 @@ using namespace forte::literals;
 
 namespace forte::eclipse4diac::io::ethercat {
   StringId CIEC_ECModuleConfig::getStructTypeNameID() const {
-    return "ECModuleConfig"_STRID;
+    return "eclipse4diac::io::ethercat::ECModuleConfig"_STRID;
   }
 
   const StringId CIEC_ECModuleConfig::scmElementNames[] = {"ModuleIdent"_STRID, "Slot"_STRID};
 
-  DEFINE_FIRMWARE_DATATYPE(ECModuleConfig, "ECModuleConfig"_STRID);
+  DEFINE_FIRMWARE_DATATYPE(ECModuleConfig, "eclipse4diac::io::ethercat::ECModuleConfig"_STRID);
 } // namespace forte::eclipse4diac::io::ethercat
 
