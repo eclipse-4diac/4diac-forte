@@ -178,8 +178,6 @@ namespace forte::eclipse4diac::io::ethercat {
   forte::io::IOHandle *ECBusHandler::createIOHandle(IODeviceController::HandleDescriptor &paHandleDescriptor) {
     HandleDescriptor &desc = static_cast<HandleDescriptor &>(paHandleDescriptor);
     ECBusDeviceHandler *device = getDevice(desc.mSlaveIndex);
-    // Remove stale mapper entry left by prior session before creating a new handle with same ID.
-    forte::io::IOMapper::getInstance().deregisterHandle(desc.mId);
     if(device == nullptr) {
       return nullptr;
     }
