@@ -1,0 +1,73 @@
+#!/bin/sh
+#*******************************************************************************
+# Copyright (c) 2026 MSR Software GmbH
+#
+# This program and the accompanying materials are made available under the
+# terms of the Eclipse Public License 2.0 which is available at
+# http://www.eclipse.org/legal/epl-2.0.
+#
+# SPDX-License-Identifier: EPL-2.0 AND CC0-1.0
+#
+# AI Disclosure: This file was largely generated with Anthropic Claude.
+# The AI-generated portions are made available under CC0-1.0.
+#
+# Contributors:
+#   Moritz Pflaum - initial implementation
+#*******************************************************************************
+
+# Runs 4diac FORTE against EtherLab FakeEtherCAT (libfakeethercat) instead of the IgH EtherCAT master.
+#
+# Usage: forte-fakeethercat [FORTE options]
+#        forte-fakeethercat --check-libfakeethercat
+#
+# --check-libfakeethercat counts only as the first argument: it runs the start checks, prints which libethercat.so.1
+# FORTE would load and exits without starting FORTE. Anywhere else it is passed on to FORTE.
+#
+# Environment:
+#   FORTE_BIN        FORTE executable (default: forte next to this script)
+#   FAKE_EC_NAME     name of this process in FakeEtherCAT (default: ethercat-sim)
+#   FAKE_EC_HOMEDIR  FakeEtherCAT folder shared with the field side (default of libfakeethercat if unset)
+#
+# Each FORTE instance on one host needs its own FAKE_EC_HOMEDIR or its own EtherCAT controller IDs:
+# FakeEtherCAT connects all processes on the same controller ID in the same folder to one bus.
+
+set -eu
+
+name=forte-fakeethercat
+here=$(dirname "$(readlink -f "$0")")
+forte=${FORTE_BIN:-$here/forte}
+libdir=$here/@FORTE_FAKE_ETHERCAT_LIBDIR@
+
+fail() {
+  echo "$name: $*" >&2
+  exit 1
+}
+
+[ -x "$forte" ] || fail "no 4diac FORTE executable at $forte (set FORTE_BIN)"
+[ -e "$libdir/libethercat.so.1" ] ||
+  fail "$libdir/libethercat.so.1 does not point to an installed libfakeethercat"
+getcap=$(command -v getcap || true)
+for g in /usr/sbin/getcap /sbin/getcap; do
+  [ -n "$getcap" ] || { [ -x "$g" ] && getcap=$g; } || true
+done
+[ -n "$getcap" ] || fail "getcap not found (install libcap2-bin), cannot check $forte for file capabilities"
+if [ -u "$forte" ] || [ -g "$forte" ] || [ -n "$("$getcap" "$forte")" ]; then
+  fail "$forte has setuid/setgid or file capabilities, so the loader ignores LD_LIBRARY_PATH"
+fi
+
+LD_LIBRARY_PATH=$libdir${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}
+FAKE_EC_NAME=${FAKE_EC_NAME:-ethercat-sim}
+export LD_LIBRARY_PATH FAKE_EC_NAME
+
+loaded=$(ldd "$forte" | sed -n 's/^[[:space:]]*libethercat\.so\.1 => \([^ ]*\).*/\1/p')
+[ -n "$loaded" ] || fail "$forte does not load libethercat.so.1 dynamically"
+[ "$(readlink -f "$loaded")" = "$(readlink -f "$libdir/libethercat.so.1")" ] ||
+  fail "$forte loads $loaded instead of libfakeethercat (DT_RPATH set?)"
+
+if [ "${1-}" = "--check-libfakeethercat" ]; then
+  echo "$name: $forte loads libethercat.so.1 from $(readlink -f "$loaded")"
+  echo "$name: FAKE_EC_NAME=$FAKE_EC_NAME FAKE_EC_HOMEDIR=${FAKE_EC_HOMEDIR-(unset: libfakeethercat default)}"
+  exit 0
+fi
+
+exec "$forte" "$@"

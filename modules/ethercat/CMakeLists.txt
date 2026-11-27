@@ -68,3 +68,9 @@ target_link_libraries(forte-ethercat PUBLIC forte-core)
 target_link_libraries(forte-ethercat PRIVATE ethercat tinyxml ${CMAKE_DL_LIBS})
 target_link_libraries(forte PUBLIC $<IF:$<BOOL:${BUILD_SHARED_LIBS}>,forte-ethercat,$<LINK_LIBRARY:WHOLE_ARCHIVE,forte-ethercat>>)
 install(TARGETS forte-ethercat EXPORT forte-export FILE_SET HEADERS)
+
+option(FORTE_MODULE_ETHERCAT_FAKE "Build forte-fakeethercat to run FORTE against EtherLab FakeEtherCAT" OFF)
+
+if (FORTE_MODULE_ETHERCAT_FAKE)
+    add_subdirectory(fake)
+endif ()
