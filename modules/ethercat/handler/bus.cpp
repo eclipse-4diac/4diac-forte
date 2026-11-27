@@ -1,5 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ *               2026 MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -10,10 +11,15 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - replace an invalid UpdateInterval, limit it to 1 s
+ *   Moritz Pflaum - log when the controller runs on FakeEtherCAT
  *******************************************************************************/
 
 // #include <sched.h>
+#include <dlfcn.h>
 #include <sys/mman.h>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
 #include "forte/io/mapper/io_mapper.h"
 #include "forte/util/criticalregion.h"
 #include "bus.h"
@@ -46,6 +52,26 @@ namespace forte::eclipse4diac::io::ethercat {
         count += deviceModel.mEntryRegList.size();
       }
       return count;
+    }
+
+    bool isFakeEthercatLoaded() {
+      Dl_info info;
+      void *symbol = dlsym(RTLD_DEFAULT, "ecrt_request_master");
+      if(symbol == nullptr || dladdr(symbol, &info) == 0 || info.dli_fname == nullptr) {
+        return false;
+      }
+      std::unique_ptr<char, decltype(&std::free)> path(realpath(info.dli_fname, nullptr), &std::free);
+      if(path == nullptr) {
+        return false;
+      }
+      const char *slash = std::strrchr(path.get(), '/');
+      const char *fileName = slash != nullptr ? slash + 1 : path.get();
+      return std::strncmp(fileName, "libfakeethercat.so", std::strlen("libfakeethercat.so")) == 0;
+    }
+
+    const char *getEnvOrUnset(const char *paName) {
+      const char *value = std::getenv(paName);
+      return value != nullptr ? value : "(unset: libfakeethercat default)";
     }
 
   } // namespace
@@ -148,6 +174,10 @@ namespace forte::eclipse4diac::io::ethercat {
       DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerRequestFailed,
                    mConfig.mECControllerId);
       return scmECControllerRequestFailed;
+    }
+    if(isFakeEthercatLoaded()) {
+      DEVLOG_INFO("ethercat[BusHandler]: Controller %u runs on FakeEtherCAT (FAKE_EC_NAME=%s, FAKE_EC_HOMEDIR=%s).\n",
+                  mConfig.mECControllerId, getEnvOrUnset("FAKE_EC_NAME"), getEnvOrUnset("FAKE_EC_HOMEDIR"));
     }
 
     mECDomain = ecrt_master_create_domain(mECController);
