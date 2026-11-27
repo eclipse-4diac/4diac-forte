@@ -58,10 +58,8 @@ namespace forte::util {
      */
     void printLogMessage(E_MsgLevel paLevel, const char *paMessage) {
       (paLevel == E_MsgLevel::Error ? std::cerr : std::cout)
-          << scLogLevel[static_cast<int>(paLevel)] << ": " << arch::getRealtimeString() << ": " << paMessage;
-#ifdef WIN32
-      (paLevel == E_MsgLevel::Error ? std::cerr : std::cout) << std::flush;
-#endif
+          << scLogLevel[static_cast<int>(paLevel)] << ": " << arch::getRealtimeString() << ": " << paMessage
+          << std::flush;
     }
 
     char sMsgBuf[cgLogMsgBufSize]; //!< Buffer for the messages created by the variable addMsg function
