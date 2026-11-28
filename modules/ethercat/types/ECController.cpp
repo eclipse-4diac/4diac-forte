@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - pass the signed UpdateInterval
  *******************************************************************************/
 
 #include "ECController.h"
@@ -152,8 +153,9 @@ namespace forte::eclipse4diac::io::ethercat {
   void FORTE_ECController::setConfig() {
     ECBusHandler::Config config;
     config.mECControllerId = var_ControllerId.operator TForteUInt16();
-    config.mUpdateInterval = static_cast<unsigned int>(var_UpdateInterval.getInMicroSeconds());
-    DEVLOG_INFO("ECControllerId is:%d, and UpdateInterval is: %d\n", config.mECControllerId, config.mUpdateInterval);
+    config.mUpdateInterval = var_UpdateInterval.getInMicroSeconds();
+    DEVLOG_INFO("ECControllerId is:%u, and UpdateInterval is: %lld\n", config.mECControllerId,
+                static_cast<long long>(config.mUpdateInterval));
     getDeviceController()->setConfig(&config);
   }
 
