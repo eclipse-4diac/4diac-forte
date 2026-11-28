@@ -247,19 +247,20 @@ namespace forte::eclipse4diac::io::ethercat {
 
   EsiIoConfigurator::EsiIoConfigurator(EsiCatalog &paCatalog) : mCatalog(paCatalog) {}
 
-  bool EsiIoConfigurator::configureDevice(uint32_t paProductCode,
+  bool EsiIoConfigurator::configureDevice(uint32_t paVendorId,
+                                          uint32_t paProductCode,
                                           ECDeviceHandler *paDeviceHandler,
                                           FORTE_ECDevice &paDevice,
                                           std::string &paErrMsg) {
-    TiXmlElement *deviceElement = mCatalog.resolveDevice(paProductCode, paErrMsg);
+    TiXmlElement *deviceElement = mCatalog.resolveDevice(paVendorId, paProductCode, paErrMsg);
     if (nullptr == deviceElement) {
       return false;
     }
 
     const std::vector<EsiPdo> pdos = readDefaultPdos(deviceElement);
     if (!checkMappingCount(pdos, paDevice.numInMappings(), paDevice.numOutMappings(), paErrMsg)) {
-      DEVLOG_ERROR("ethercat[EsiIoConfigurator]: Device %zu (ProductCode 0x%08X): %s.\n",
-                   paDeviceHandler->index(), paProductCode, paErrMsg.c_str());
+      DEVLOG_ERROR("ethercat[EsiIoConfigurator]: Device %zu (VendorId 0x%08X ProductCode 0x%08X): %s.\n",
+                   paDeviceHandler->index(), paVendorId, paProductCode, paErrMsg.c_str());
       return false;
     }
 
@@ -298,20 +299,21 @@ namespace forte::eclipse4diac::io::ethercat {
     return true;
   }
 
-  bool EsiIoConfigurator::configureModule(uint32_t paModuleIdent,
+  bool EsiIoConfigurator::configureModule(uint32_t paVendorId,
+                                          uint32_t paModuleIdent,
                                           ECDeviceHandler *paDeviceHandler,
                                           ECModuleHandler *paModuleHandler,
                                           FORTE_ECModule &paModule,
                                           std::string &paErrMsg) {
-    TiXmlElement *moduleElement = mCatalog.resolveModule(paModuleIdent, paErrMsg);
+    TiXmlElement *moduleElement = mCatalog.resolveModule(paVendorId, paModuleIdent, paErrMsg);
     if (nullptr == moduleElement) {
       return false;
     }
 
     std::vector<EsiPdo> pdos = readDefaultPdos(moduleElement);
     if (!checkMappingCount(pdos, paModule.numInMappings(), paModule.numOutMappings(), paErrMsg)) {
-      DEVLOG_ERROR("ethercat[EsiIoConfigurator]: Module %zu (ModuleIdent 0x%08X): %s.\n",
-                   paModuleHandler->index(), paModuleIdent, paErrMsg.c_str());
+      DEVLOG_ERROR("ethercat[EsiIoConfigurator]: Module %zu (VendorId 0x%08X ModuleIdent 0x%08X): %s.\n",
+                   paModuleHandler->index(), paVendorId, paModuleIdent, paErrMsg.c_str());
       return false;
     }
 
@@ -330,7 +332,7 @@ namespace forte::eclipse4diac::io::ethercat {
       return false;
     }
 
-    const std::string &vendorName = mCatalog.vendorForModule(paModuleIdent);
+    const std::string &vendorName = mCatalog.vendorForModule(paVendorId, paModuleIdent);
     const uint32_t slot = paModuleHandler->slot();
     for (EsiPdo &pdo : pdos) {
       pdo.mIndex = static_cast<uint16_t>(pdo.mIndex + model.mSlotPdoInc * slot);

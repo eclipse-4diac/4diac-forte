@@ -222,7 +222,8 @@ namespace forte::eclipse4diac::io::ethercat {
       mLastError = "Parent EtherCAT device not found";
       return mLastError.c_str();
     }
-    if (!bus.esiConfigurator().configureModule(module->moduleIdent(), device, module, *this, mLastError)) {
+    if (!bus.esiConfigurator().configureModule(device->mECDeviceModel.mVendorId, module->moduleIdent(), device, module,
+                                               *this, mLastError)) {
       return mLastError.c_str();
     }
     return nullptr;
