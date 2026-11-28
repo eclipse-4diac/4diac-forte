@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - lock mUpdateMutex around process-image access
  *******************************************************************************/
 
 #include "bus_device_handler.h"
@@ -54,7 +55,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECBusDeviceHandler::update(uint8_t *paECDomainData) {
-    util::CCriticalRegion critialRegion(mHandleMutex);
+    util::CCriticalRegion listLock(mHandleMutex);
 
     for (auto &handle : mInputs) {
       handle->syncDomainData(paECDomainData);
@@ -63,7 +64,10 @@ namespace forte::eclipse4diac::io::ethercat {
       }
     }
 
-    std::copy(mUpdateRecvImage.begin(), mUpdateRecvImage.end(), mUpdateRecvImageOld.begin());
+    {
+      util::CCriticalRegion imageLock(mUpdateMutex);
+      std::copy(mUpdateRecvImage.begin(), mUpdateRecvImage.end(), mUpdateRecvImageOld.begin());
+    }
 
     for (auto &handle : mOutputs) {
       handle->syncDomainData(paECDomainData);

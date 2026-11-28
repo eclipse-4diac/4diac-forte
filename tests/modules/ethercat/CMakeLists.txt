@@ -8,6 +8,7 @@
 #
 # Contributors:
 #    Tim Grocki - initial API and implementation
+#    Tim Grocki - add device_handle_update_mutex_test
 # *******************************************************************************/
 
 #############################################################################
@@ -15,3 +16,4 @@
 #############################################################################
 
 forte_test_add_sourcefile_cpp(ECController_tester.cpp)
+forte_test_add_sourcefile_cpp(device_handle_update_mutex_test.cpp)
