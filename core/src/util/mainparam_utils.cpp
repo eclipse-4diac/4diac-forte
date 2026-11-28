@@ -93,9 +93,19 @@ namespace forte::util {
         argument = arg[i + 1];
         ++i;
       }
-      if (optionName == "-c" || optionName == "--listen") {
+      const bool isListenOption = optionName == "-c" || optionName == "--listen";
+      Option *option = isListenOption ? nullptr : findOption(optionName);
+      if (!isListenOption && option == nullptr) {
+        return "";
+      }
+      if (argument.empty()) {
+        std::cerr << "Option " << optionName << " needs an argument "
+                  << (isListenOption ? std::string_view("<IP>:<port>") : option->getArgumentName()) << std::endl;
+        return "";
+      }
+      if (isListenOption) {
         result = std::string(argument);
-      } else if (Option *option = findOption(optionName); !option || !option->parseOption(argument)) {
+      } else if (!option->parseOption(argument)) {
         return "";
       }
     }

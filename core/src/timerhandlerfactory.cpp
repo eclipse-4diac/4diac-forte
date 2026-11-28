@@ -28,7 +28,8 @@ namespace forte {
           if (TimerHandlerFactory::setDefaultImpl(StringId::lookup(paArgument))) {
             return true;
           }
-          printf("The selected timer '%s' is not valid. Select one of the following:\n", paArgument.data());
+          printf("The selected timer '%.*s' is not valid. Select one of the following:\n",
+                 static_cast<int>(paArgument.size()), paArgument.data());
           for (const auto name : TimerHandlerFactory::getNames()) {
             printf("  %s\n", name.data());
           }
