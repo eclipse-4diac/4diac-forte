@@ -26,9 +26,9 @@ namespace forte::eclipse4diac::io::ethercat {
     const auto cDataInputNames = std::array{"QI"_STRID, "Enable"_STRID, "ControllerId"_STRID, "UpdateInterval"_STRID};
     const auto cDataOutputNames = std::array{"QO"_STRID, "STATUS"_STRID};
     const auto cEventInputNames = std::array{"INIT"_STRID, "REQ"_STRID};
-    const auto cEventInputTypeIds = std::array{"Event"_STRID, "Event"_STRID};
+    const auto cEventInputTypeIds = std::array{"EInit"_STRID, "Event"_STRID};
     const auto cEventOutputNames = std::array{"INITO"_STRID, "CNF"_STRID, "IND"_STRID};
-    const auto cEventOutputTypeIds = std::array{"Event"_STRID, "Event"_STRID, "EVENT"_STRID};
+    const auto cEventOutputTypeIds = std::array{"EInit"_STRID, "Event"_STRID, "EVENT"_STRID};
     const auto cPlugNameIds = std::array{"BusAdapterOut"_STRID};
 
     const SFBInterfaceSpec cFBInterfaceSpec = {

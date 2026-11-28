@@ -36,6 +36,15 @@ namespace forte::eclipse4diac::io::ethercat {
     BOOST_TEST(fb.var_UpdateInterval.getInNanoSeconds() == defaultInterval);
   }
 
+  BOOST_AUTO_TEST_CASE(initEventsAreEInit) {
+    FORTE_ECController fb("ECController"_STRID, test::CFBContainerMock::smDefaultFBContMock);
+    const SFBInterfaceSpec &spec = fb.getFBInterfaceSpec();
+    BOOST_TEST((spec.mEITypeNames[spec.getEIID("INIT"_STRID)] == "EInit"_STRID));
+    BOOST_TEST((spec.mEITypeNames[spec.getEIID("REQ"_STRID)] == "Event"_STRID));
+    BOOST_TEST((spec.mEOTypeNames[spec.getEOID("INITO"_STRID)] == "EInit"_STRID));
+    BOOST_TEST((spec.mEOTypeNames[spec.getEOID("CNF"_STRID)] == "Event"_STRID));
+  }
+
   BOOST_AUTO_TEST_SUITE_END()
 
 } // namespace forte::eclipse4diac::io::ethercat
