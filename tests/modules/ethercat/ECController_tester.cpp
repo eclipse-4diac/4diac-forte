@@ -36,6 +36,24 @@ namespace forte::eclipse4diac::io::ethercat {
     BOOST_TEST(fb.var_UpdateInterval.getInNanoSeconds() == defaultInterval);
   }
 
+  BOOST_AUTO_TEST_CASE(busStatusOutputsAreDataOutputs) {
+    FORTE_ECController fb("ECController"_STRID, test::CFBContainerMock::smDefaultFBContMock);
+    BOOST_TEST(fb.getDataOutput("BUSSTATE"_STRID) == &fb.var_BUSSTATE);
+    BOOST_TEST(fb.getDataOutput("BUSSTATUS"_STRID) == &fb.var_BUSSTATUS);
+  }
+
+  BOOST_AUTO_TEST_CASE(busStatusStartsAndResetsToDisabled) {
+    FORTE_ECController fb("ECController"_STRID, test::CFBContainerMock::smDefaultFBContMock);
+    BOOST_TEST(static_cast<CIEC_UINT::TValueType>(fb.var_BUSSTATE) == 7U);
+    fb.var_BUSSTATE = CIEC_UINT(4);
+    fb.var_BUSSTATUS = "Error 4: Working counter incomplete."_STRING;
+    BOOST_TEST((fb.changeExecutionState(EMGMCommandType::Start) == EMGMResponse::Ready));
+    BOOST_TEST((fb.changeExecutionState(EMGMCommandType::Stop) == EMGMResponse::Ready));
+    BOOST_TEST((fb.changeExecutionState(EMGMCommandType::Reset) == EMGMResponse::Ready));
+    BOOST_TEST(static_cast<CIEC_UINT::TValueType>(fb.var_BUSSTATE) == 7U);
+    BOOST_TEST(fb.var_BUSSTATUS.getStorage() == "Bus cycle disabled.");
+  }
+
   BOOST_AUTO_TEST_SUITE_END()
 
 } // namespace forte::eclipse4diac::io::ethercat

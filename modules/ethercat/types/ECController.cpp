@@ -24,7 +24,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   namespace {
     const auto cDataInputNames = std::array{"QI"_STRID, "Enable"_STRID, "ControllerId"_STRID, "UpdateInterval"_STRID};
-    const auto cDataOutputNames = std::array{"QO"_STRID, "STATUS"_STRID};
+    const auto cDataOutputNames = std::array{"QO"_STRID, "STATUS"_STRID, "BUSSTATE"_STRID, "BUSSTATUS"_STRID};
     const auto cEventInputNames = std::array{"INIT"_STRID, "REQ"_STRID};
     const auto cEventInputTypeIds = std::array{"Event"_STRID, "Event"_STRID};
     const auto cEventOutputNames = std::array{"INITO"_STRID, "CNF"_STRID, "IND"_STRID};
@@ -50,6 +50,8 @@ namespace forte::eclipse4diac::io::ethercat {
       var_Enable(0_BOOL),
       var_ControllerId(0_UINT),
       var_UpdateInterval(1000000_TIME),
+      var_BUSSTATE(7_UINT),
+      var_BUSSTATUS("Bus cycle disabled."_STRING),
       conn_INITO(*this, 0),
       conn_CNF(*this, 1),
       conn_IND(*this, 2),
@@ -59,6 +61,8 @@ namespace forte::eclipse4diac::io::ethercat {
       conn_UpdateInterval(nullptr),
       conn_QO(*this, 0, var_QO),
       conn_STATUS(*this, 1, var_STATUS),
+      conn_BUSSTATE(*this, 2, var_BUSSTATE),
+      conn_BUSSTATUS(*this, 3, var_BUSSTATUS),
       var_BusAdapterOut("BusAdapterOut"_STRID, *this, 0) {
   };
 
@@ -69,6 +73,8 @@ namespace forte::eclipse4diac::io::ethercat {
     var_UpdateInterval = 1000000_TIME;
     var_QO = 0_BOOL;
     var_STATUS = u""_WSTRING;
+    var_BUSSTATE = 7_UINT;
+    var_BUSSTATUS = "Bus cycle disabled."_STRING;
   }
 
   void FORTE_ECController::readInputData(const TEventID paEIED) {
@@ -91,6 +97,8 @@ namespace forte::eclipse4diac::io::ethercat {
       case scmEventINITOID: {
         writeData(cFBInterfaceSpec.getNumDIs() + 0, var_QO, conn_QO);
         writeData(cFBInterfaceSpec.getNumDIs() + 1, var_STATUS, conn_STATUS);
+        writeData(cFBInterfaceSpec.getNumDIs() + 2, var_BUSSTATE, conn_BUSSTATE);
+        writeData(cFBInterfaceSpec.getNumDIs() + 3, var_BUSSTATUS, conn_BUSSTATUS);
         break;
       }
       default: break;
@@ -111,6 +119,8 @@ namespace forte::eclipse4diac::io::ethercat {
     switch (paIndex) {
       case 0: return &var_QO;
       case 1: return &var_STATUS;
+      case 2: return &var_BUSSTATE;
+      case 3: return &var_BUSSTATUS;
     }
     return nullptr;
   }
@@ -138,6 +148,8 @@ namespace forte::eclipse4diac::io::ethercat {
     switch(paIndex) {
       case 0: return &conn_QO;
       case 1: return &conn_STATUS;
+      case 2: return &conn_BUSSTATE;
+      case 3: return &conn_BUSSTATUS;
     }
     return nullptr;
   }

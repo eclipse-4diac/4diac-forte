@@ -16,6 +16,7 @@
 #include "forte/io/configFB/io_master_multi.h"
 #include "forte/datatypes/forte_bool.h"
 #include "forte/datatypes/forte_uint.h"
+#include "forte/datatypes/forte_string.h"
 #include "forte/datatypes/forte_wstring.h"
 #include "forte/datatypes/forte_time.h"
 #include "ECBusAdapter.h"
@@ -58,6 +59,8 @@ namespace forte::eclipse4diac::io::ethercat {
 
       CIEC_BOOL var_QO;
       CIEC_WSTRING var_STATUS;
+      CIEC_UINT var_BUSSTATE;
+      CIEC_STRING var_BUSSTATUS;
 
       CEventConnection conn_INITO;
       CEventConnection conn_IND;
@@ -70,6 +73,8 @@ namespace forte::eclipse4diac::io::ethercat {
 
       COutDataConnection<CIEC_BOOL> conn_QO;
       COutDataConnection<CIEC_WSTRING> conn_STATUS;
+      COutDataConnection<CIEC_UINT> conn_BUSSTATE;
+      COutDataConnection<CIEC_STRING> conn_BUSSTATUS;
 
       CIEC_ANY *getDI(size_t) override;
       CIEC_ANY *getDO(size_t) override;
