@@ -17,6 +17,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 
 class TiXmlDocument;
 class TiXmlElement;
@@ -25,16 +26,29 @@ namespace forte::eclipse4diac::io::ethercat {
 
   class EsiCatalog {
     public:
+      using CatalogKey = std::pair<uint32_t, uint32_t>;
+
       EsiCatalog();
+      explicit EsiCatalog(std::string paDevicesFolder);
       ~EsiCatalog();
 
       EsiCatalog(const EsiCatalog &) = delete;
       EsiCatalog &operator=(const EsiCatalog &) = delete;
 
-      TiXmlElement *resolveDevice(uint32_t paProductCode, std::string &paErrMsg);
-      TiXmlElement *resolveModule(uint32_t paModuleIdent, std::string &paErrMsg);
+      TiXmlElement *resolveDevice(uint32_t paVendorId, uint32_t paProductCode, std::string &paErrMsg);
+      TiXmlElement *resolveModule(uint32_t paVendorId, uint32_t paModuleIdent, std::string &paErrMsg);
 
-      const std::string &vendorForModule(uint32_t paModuleIdent) const;
+      const std::string &vendorForModule(uint32_t paVendorId, uint32_t paModuleIdent) const;
+
+      /** How often an ESI file defines a device key that another file already defines. */
+      unsigned deviceDuplicateCount() const {
+        return mDeviceDuplicateCount;
+      }
+
+      /** How often an ESI file defines a module key that another file already defines. */
+      unsigned moduleDuplicateCount() const {
+        return mModuleDuplicateCount;
+      }
 
     private:
       void buildIndex();
@@ -50,12 +64,14 @@ namespace forte::eclipse4diac::io::ethercat {
                                 std::string &paErrMsg);
 
       std::string mDevicesFolder;
-      std::map<uint32_t, std::string> mDeviceKeyToPath;
-      std::map<uint32_t, std::string> mModuleKeyToPath;
-      std::map<uint32_t, std::string> mModuleVendorMap;
+      std::map<CatalogKey, std::string> mDeviceKeyToPath;
+      std::map<CatalogKey, std::string> mModuleKeyToPath;
+      std::map<CatalogKey, std::string> mModuleVendorMap;
       std::map<std::string, std::unique_ptr<TiXmlDocument>> mDocuments;
-      std::map<uint32_t, TiXmlElement *> mDeviceElements;
-      std::map<uint32_t, TiXmlElement *> mModuleElements;
+      std::map<CatalogKey, TiXmlElement *> mDeviceElements;
+      std::map<CatalogKey, TiXmlElement *> mModuleElements;
+      unsigned mDeviceDuplicateCount = 0;
+      unsigned mModuleDuplicateCount = 0;
   };
 
 } // namespace forte::eclipse4diac::io::ethercat
