@@ -11,6 +11,7 @@
  *    Alois Zoitl, Rene Smodic, Thomas Strasser, Gerhard Ebenhofer, Ingo Hegny,
  *      - initial implementation and rework communication infrastructure
  *    Martin Jobst - add CTF tracing integration
+ *    Thomas Oellinger - join the resource thread on deinitialize
  *******************************************************************************/
 
 #pragma once
@@ -47,6 +48,12 @@ namespace forte {
       CResource(CFBContainer &paDevice, const SFBInterfaceSpec &paInterfaceSpec, StringId paInstanceNameId);
 
       ~CResource() override;
+
+      /*!\brief Ends the resource's event chain execution thread, then deinitializes the contained FBs.
+       *
+       * The contained FBs must not be torn down while the resource's thread may still execute them.
+       */
+      void deinitialize() override;
 
       /*!\brief Execute the given management command
        *
