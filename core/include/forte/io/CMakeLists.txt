@@ -34,3 +34,8 @@ target_sources(forte-core PUBLIC
         QW_fbt.h
         QX_fbt.h
 )
+
+add_subdirectory(configFB)
+add_subdirectory(device)
+add_subdirectory(eIO)
+add_subdirectory(mapper)
