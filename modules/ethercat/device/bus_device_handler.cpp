@@ -20,7 +20,7 @@
 #include <algorithm>
 
 namespace forte::eclipse4diac::io::ethercat {
-  ECBusDeviceHandler::ECBusDeviceHandler(ECBusHandler *paBus, DeviceType paDeviceType, size_t paDeviceIndex) :
+  ECBusDeviceHandler::ECBusDeviceHandler(ECBusHandler &paBus, DeviceType paDeviceType, size_t paDeviceIndex) :
       mDelegate(nullptr),
       mDeviceIndex(paDeviceIndex),
       mDeviceType(paDeviceType),
@@ -35,7 +35,7 @@ namespace forte::eclipse4diac::io::ethercat {
     dropHandles();
 
     if (mDelegate != nullptr) {
-      if (mBus != nullptr && mBus->isShuttingDown()) {
+      if (mBus.isShuttingDown()) {
         mDelegate = nullptr;
         return;
       }
@@ -78,7 +78,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     // The domain offset has to be in place before update() can see the handle.
-    ECDeviceHandler *device = (mBus != nullptr) ? mBus->getParentDevice(this) : nullptr;
+    ECDeviceHandler *device = mBus.getParentDevice(this);
     if (device == nullptr ||
         !device->mECDeviceModel.bindHandleOffset(paHandle->entryRegIndex(), paHandle->ecDomainOffsetPtr())) {
       const std::string_view id = paHandle->getId();
@@ -95,8 +95,8 @@ namespace forte::eclipse4diac::io::ethercat {
     forte::io::IOMapper &mapper = forte::io::IOMapper::getInstance();
 
     // During shutdown the parent device and its model may already be destroyed.
-    if (mBus != nullptr && !mBus->isShuttingDown()) {
-      if (ECDeviceHandler *device = mBus->getParentDevice(this); device != nullptr) {
+    if (mBus.isShuttingDown()) {
+      if (ECDeviceHandler *device = mBus.getParentDevice(this); device != nullptr) {
         for (auto &handle : mInputs) {
           device->mECDeviceModel.unbindHandleOffset(handle->ecDomainOffsetPtr());
         }
