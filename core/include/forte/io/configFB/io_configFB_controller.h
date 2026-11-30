@@ -155,7 +155,7 @@ namespace forte::io {
        *
        * @param paECET event chain execution thread for sending any events
        */
-      void stopped(CEventChainExecutionThread *const paECET);
+      void stopped();
 
     private:
       //! Describes the current state of the initialization. Use to detect startup or runtime errors.
@@ -177,12 +177,8 @@ namespace forte::io {
        * It is usually called by the INIT- event and after an error.
        * Stops the controller via #onStop, so derived FBs can stop attached devices first.
        * Cleanup on destruction is done in #deinitialize.
-       *
-       * @param paECET event chain execution thread for sending any events
        */
       void deInit(CEventChainExecutionThread *const paECET);
-
-      bool mPerformRestart;
 
       static const CIEC_WSTRING scmOK;
       static const CIEC_WSTRING scmInitializing;

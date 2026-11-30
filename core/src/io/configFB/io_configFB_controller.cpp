@@ -31,8 +31,7 @@ namespace forte::io {
       IOConfigFBBase(paContainer, paInterfaceSpec, paInstanceNameId),
       mStarting(false),
       mErrorCounter(0),
-      mController(nullptr),
-      mPerformRestart(false) {
+      mController(nullptr) {
   }
 
   void IOConfigFBController::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
@@ -88,11 +87,12 @@ namespace forte::io {
 
   void IOConfigFBController::onError(CEventChainExecutionThread *const paECET, bool paIsFatal) {
     mErrorCounter++;
-    mPerformRestart = mErrorCounter < smMaxErrors;
 
     // ReInit IOConfigFBController
-    if (mPerformRestart) {
+    if (mErrorCounter < smMaxErrors) {
       deInit(paECET);
+      // try to re-initialize
+      init(paECET, mErrorCounter);
     } else {
       mStarting = false;
       QO() = false_BOOL;
@@ -160,13 +160,12 @@ namespace forte::io {
     sendOutputEvent(scmEventINITOID, paECET);
   }
 
-  void IOConfigFBController::onStop(CEventChainExecutionThread *const paECET) {
-    stopped(paECET);
+  void IOConfigFBController::onStop(CEventChainExecutionThread *const) {
+    stopped();
   }
 
   void IOConfigFBController::deinitialize() {
-    mPerformRestart = false;
-    stopped(nullptr);
+    stopped();
     IOConfigFBBase::deinitialize();
   }
 
@@ -178,7 +177,7 @@ namespace forte::io {
     onStop(paECET);
   }
 
-  void IOConfigFBController::stopped(CEventChainExecutionThread *const paECET) {
+  void IOConfigFBController::stopped() {
     if (mController == nullptr) {
       return;
     }
@@ -191,10 +190,5 @@ namespace forte::io {
     mStarting = false;
 
     STATUS() = scmStopped;
-
-    if (mPerformRestart) {
-      mPerformRestart = false;
-      init(paECET, mErrorCounter);
-    }
   }
 } // namespace forte::io
