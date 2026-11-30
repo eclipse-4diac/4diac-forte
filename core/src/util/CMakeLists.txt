@@ -1,7 +1,7 @@
 # *******************************************************************************
-# Copyright (c) 2011 - 2015 ACIN, fortiss GmbH This program and the
-# accompanying materials are made available under the terms of the Eclipse
-# Public License 2.0 which is available at
+# Copyright (c) 2011 ACIN, fortiss GmbH, Malte Grave
+# This program and the accompanying materials are made available
+# under the terms of the Eclipse Public License 2.0 which is available at
 # http://www.eclipse.org/legal/epl-2.0.
 #
 # SPDX-License-Identifier: EPL-2.0
@@ -25,6 +25,16 @@ endif ()
 
 option(FORTE_LOGGER_READABLE_TIME "Logger time in IEC 61131-3 date time literal" OFF)
 
+option(FORTE_EXTERNAL_LOG_HANDLER "Do not build the console log handler, forte::log::handleLogMessage is provided externally" OFF)
+mark_as_advanced(FORTE_EXTERNAL_LOG_HANDLER)
+
+option(FORTE_LOG_LEGACY_DEPRECATED "Emit deprecation warnings for uses of the legacy DEVLOG_* / FORTE_TRACE macros" OFF)
+mark_as_advanced(FORTE_LOG_LEGACY_DEPRECATED)
+
+# Like FORTE_LOGLEVEL the default depends on the build type; set ON/OFF to override.
+set(FORTE_LOG_SOURCE_LOCATION "$<CONFIG:Debug,RelWithDebInfo>" CACHE STRING "Include file:line of the log call in log messages")
+set_property(CACHE FORTE_LOG_SOURCE_LOCATION PROPERTY STRINGS ON OFF)
+
 option(FORTE_FORMAT_REAL_PRINTF "Use printf instead of std::to_chars for floating-point values" OFF)
 mark_as_advanced(FORTE_FORMAT_REAL_PRINTF)
 
@@ -34,11 +44,20 @@ target_sources(forte-core PRIVATE
         mainparam_utils.cpp
         parameterParser.cpp
         string_utils.cpp
-        $<$<NOT:$<OR:$<STREQUAL:${FORTE_LOGLEVEL},NOLOG>,$<BOOL:${FORTE_EXTERNAL_LOG_HANDLER}>>>:${CMAKE_CURRENT_SOURCE_DIR}/devlog.cpp>
+        $<$<NOT:$<STREQUAL:${FORTE_LOGLEVEL},NOLOG>>:${CMAKE_CURRENT_SOURCE_DIR}/devlog.cpp>
+        $<$<NOT:$<STREQUAL:${FORTE_LOGLEVEL},NOLOG>>:${CMAKE_CURRENT_SOURCE_DIR}/devlog_console.cpp>
+        $<$<NOT:$<OR:$<STREQUAL:${FORTE_LOGLEVEL},NOLOG>,$<BOOL:${FORTE_EXTERNAL_LOG_HANDLER}>>>:${CMAKE_CURRENT_SOURCE_DIR}/devlog_default_handler.cpp>
         $<IF:$<BOOL:${FORTE_LOGGER_READABLE_TIME}>,${CMAKE_CURRENT_SOURCE_DIR}/readableTimeString.cpp,${CMAKE_CURRENT_SOURCE_DIR}/plainTimeString.cpp>
         $<IF:$<BOOL:${FORTE_FORMAT_REAL_PRINTF}>,${CMAKE_CURRENT_SOURCE_DIR}/string_utils_printf.cpp,${CMAKE_CURRENT_SOURCE_DIR}/string_utils_to_chars.cpp>
 )
 target_compile_definitions(forte-core PUBLIC "FORTE_${FORTE_LOGLEVEL}")
+if (FORTE_EXTERNAL_LOG_HANDLER)
+    target_compile_definitions(forte-core PUBLIC "FORTE_EXTERNAL_LOG_HANDLER")
+endif ()
+target_compile_definitions(forte-core PUBLIC $<$<BOOL:${FORTE_LOG_SOURCE_LOCATION}>:FORTE_LOG_SOURCE_LOCATION>)
+if (FORTE_LOG_LEGACY_DEPRECATED)
+    target_compile_definitions(forte-core PUBLIC "FORTE_LOG_LEGACY_DEPRECATED")
+endif ()
 
 if (FORTE_STACKTRACE)
     target_compile_definitions(forte-core PRIVATE "FORTE_STACKTRACE")

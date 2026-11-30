@@ -28,7 +28,7 @@
 #include <cmath>
 
 #ifdef VXWORKS
-#define logf(x) static_cast<TForteFloat>(log(x))
+#define logf(x) static_cast<TForteFloat>(::log(x))
 #endif
 
 #include "forte/datatypes/forte_lreal.h"
@@ -39,7 +39,7 @@ namespace forte {
     return CIEC_REAL(logf(static_cast<CIEC_REAL::TValueType>(paIN)));
   }
   inline CIEC_LREAL func_LN(const CIEC_LREAL &paIN) {
-    return CIEC_LREAL(log(static_cast<CIEC_LREAL::TValueType>(paIN)));
+    return CIEC_LREAL(std::log(static_cast<CIEC_LREAL::TValueType>(paIN)));
   }
 
 } // namespace forte
