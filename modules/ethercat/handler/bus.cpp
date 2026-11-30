@@ -13,7 +13,6 @@
 
 // #include <sched.h>
 #include <sys/mman.h>
-#include "forte/timerha.h"
 #include "forte/io/mapper/io_mapper.h"
 #include "forte/util/criticalregion.h"
 #include "bus.h"
@@ -32,23 +31,23 @@ namespace forte::eclipse4diac::io::ethercat {
     const char *const scmECControllerActivateFailed = "Controller activate failed.";
     const char *const scmECGetDomainProcessDataFailed = "Controller get domain process data failed.";
 
-  }
+  } // namespace
 
   ECBusHandler::ECBusHandler(CDeviceExecution &paDeviceExecution) :
-    IODeviceMultiController(paDeviceExecution),
-    mECController(nullptr),
-    mECDomain(nullptr),
-    mECDomainPd(nullptr),
-    mInitializedFlag(false),
-    mLoopPreparedFlag(false),
-    mEnableFlag(false),
-    mIsShuttingDown(false),
-    mEsiCatalog(std::make_unique<EsiCatalog>()),
-    mEsiIoConfigurator(std::make_unique<EsiIoConfigurator>(*mEsiCatalog)) {
+      IODeviceMultiController(paDeviceExecution),
+      mECController(nullptr),
+      mECDomain(nullptr),
+      mECDomainPd(nullptr),
+      mInitializedFlag(false),
+      mLoopPreparedFlag(false),
+      mEnableFlag(false),
+      mIsShuttingDown(false),
+      mEsiCatalog(std::make_unique<EsiCatalog>()),
+      mEsiIoConfigurator(std::make_unique<EsiIoConfigurator>(*mEsiCatalog)) {
   }
 
   void ECBusHandler::setConfig(struct IODeviceController::Config *paConfig) {
-    if(isAlive()) {
+    if (isAlive()) {
       DEVLOG_ERROR("ethercat[BusHandler]: Cannot change configuration while running.\n");
       return;
     }
@@ -57,17 +56,17 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECBusHandler::addDevice(ECBusDeviceHandler *device) {
-    if(device != 0) {
+    if (device != 0) {
       mDevices.push_back(device);
     }
   }
 
-  ECBusDeviceHandler* ECBusHandler::getDevice(size_t paDeviceIndex) {
-    for(ECBusDeviceHandler *handler : mDevices) {
-      if(handler == nullptr) {
+  ECBusDeviceHandler *ECBusHandler::getDevice(size_t paDeviceIndex) {
+    for (ECBusDeviceHandler *handler : mDevices) {
+      if (handler == nullptr) {
         continue;
       }
-      if(handler->mDeviceIndex == paDeviceIndex) {
+      if (handler->mDeviceIndex == paDeviceIndex) {
         return handler;
       }
     }
@@ -76,7 +75,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECBusHandler::addSlaveHandle(size_t paDeviceIndex, std::unique_ptr<forte::io::IOHandle> paHandle) {
     ECBusDeviceHandler *device = getDevice(paDeviceIndex);
-    if(device == nullptr) {
+    if (device == nullptr) {
       return;
     }
 
@@ -85,7 +84,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECBusHandler::dropSlaveHandles(size_t paDeviceIndex) {
     ECBusDeviceHandler *device = getDevice(paDeviceIndex);
-    if(device == nullptr) {
+    if (device == nullptr) {
       return;
     }
 
@@ -93,10 +92,10 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   ECDeviceHandler *ECBusHandler::getParentDevice(ECBusDeviceHandler *paDevice) {
-    if(paDevice == nullptr) {
+    if (paDevice == nullptr) {
       return nullptr;
     }
-    if(paDevice->mDeviceType == ECBusDeviceHandler::DeviceType::ECModule) {
+    if (paDevice->mDeviceType == ECBusDeviceHandler::DeviceType::ECModule) {
       return static_cast<ECDeviceHandler *>(getDevice(paDevice->mDeviceIndex / 100 - 1));
     }
     return static_cast<ECDeviceHandler *>(paDevice);
@@ -108,7 +107,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   bool ECBusHandler::checkSlaveType(size_t paDeviceIndex, int paDeviceType) {
     ECBusDeviceHandler *device = getDevice(paDeviceIndex);
-    if(device == nullptr) {
+    if (device == nullptr) {
       return false;
     }
 
@@ -119,13 +118,14 @@ namespace forte::eclipse4diac::io::ethercat {
     mInitializedFlag = false;
 
     mECController = ecrt_request_master(mConfig.mECControllerId);
-    if(mECController == nullptr) {
-      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerRequestFailed, mConfig.mECControllerId);
+    if (mECController == nullptr) {
+      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerRequestFailed,
+                   mConfig.mECControllerId);
       return scmECControllerRequestFailed;
     }
 
     mECDomain = ecrt_master_create_domain(mECController);
-    if(mECDomain == nullptr) {
+    if (mECDomain == nullptr) {
       DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECCreateDomainFailed, mConfig.mECControllerId);
       return scmECCreateDomainFailed;
     }
@@ -141,11 +141,11 @@ namespace forte::eclipse4diac::io::ethercat {
     }
     mIsShuttingDown = true;
     DEVLOG_INFO("ECBusHandler deInit!\n");
-    if(mDevices.empty() && mECController == nullptr) {
+    if (mDevices.empty() && mECController == nullptr) {
       return;
     }
 
-    if(mECController != nullptr) {
+    if (mECController != nullptr) {
       ecrt_release_master(mECController);
       mECController = nullptr;
     }
@@ -156,7 +156,7 @@ namespace forte::eclipse4diac::io::ethercat {
     mECDomain = nullptr;
     mECDomainPd = nullptr;
 
-    for(ECBusDeviceHandler *it : mDevices) {
+    for (ECBusDeviceHandler *it : mDevices) {
       delete it;
     }
 
@@ -173,37 +173,32 @@ namespace forte::eclipse4diac::io::ethercat {
 
     // Once the bus runs, only entries that received a domain offset can be exchanged.
     ECDeviceHandler *parent = getParentDevice(device);
-    if(parent == nullptr || !parent->mECDeviceModel.hasEntryReg(desc.mEntryRegIndex, mLoopPreparedFlag)) {
+    if (parent == nullptr || !parent->mECDeviceModel.hasEntryReg(desc.mEntryRegIndex, mLoopPreparedFlag)) {
       DEVLOG_ERROR("ethercat[BusHandler]: PDO entry 0x%04X:%02X of handle '%s' is not registered at device %zu.\n",
-                   static_cast<unsigned int>(desc.mEntryIndex),
-                   static_cast<unsigned int>(desc.mEntrySubIndex),
-                   desc.mId.c_str(),
-                   desc.mSlaveIndex);
+                   static_cast<unsigned int>(desc.mEntryIndex), static_cast<unsigned int>(desc.mEntrySubIndex),
+                   desc.mId.c_str(), desc.mSlaveIndex);
       return nullptr;
     }
 
     const size_t imageSize = (desc.mDirection == forte::io::IOMapper::In) ? device->mUpdateRecvImage.size()
-                                                                         : device->mUpdateSendImage.size();
-    if(static_cast<size_t>(desc.mOffset) + desc.mByteLength > imageSize) {
-      DEVLOG_ERROR("ethercat[BusHandler]: Handle '%s' (offset %u, %u bytes) exceeds the process image of device %zu (%zu bytes).\n",
-                   desc.mId.c_str(),
-                   static_cast<unsigned int>(desc.mOffset),
-                   static_cast<unsigned int>(desc.mByteLength),
-                   desc.mSlaveIndex,
-                   imageSize);
+                                                                          : device->mUpdateSendImage.size();
+    if (static_cast<size_t>(desc.mOffset) + desc.mByteLength > imageSize) {
+      DEVLOG_ERROR("ethercat[BusHandler]: Handle '%s' (offset %u, %u bytes) exceeds the process image of device %zu "
+                   "(%zu bytes).\n",
+                   desc.mId.c_str(), static_cast<unsigned int>(desc.mOffset),
+                   static_cast<unsigned int>(desc.mByteLength), desc.mSlaveIndex, imageSize);
       return nullptr;
     }
 
     CIEC_ANY::EDataTypeID type;
-    switch (desc.mByteLength){
+    switch (desc.mByteLength) {
       case 1: type = CIEC_ANY::EDataTypeID::e_BYTE; break;
       case 2: type = CIEC_ANY::EDataTypeID::e_WORD; break;
       case 4: type = CIEC_ANY::EDataTypeID::e_DWORD; break;
       case 8: type = CIEC_ANY::EDataTypeID::e_LWORD; break;
       default:
         DEVLOG_ERROR("ethercat[BusHandler]: Unsupported handle byte length %u at device %zu offset %u.\n",
-                     static_cast<unsigned int>(desc.mByteLength),
-                     desc.mSlaveIndex,
+                     static_cast<unsigned int>(desc.mByteLength), desc.mSlaveIndex,
                      static_cast<unsigned int>(desc.mOffset));
         return nullptr;
     }
@@ -215,27 +210,21 @@ namespace forte::eclipse4diac::io::ethercat {
   void ECBusHandler::prepareLoop() {
     mLoopPreparedFlag = false;
 
-    for(size_t i = 0; i < mDevices.size(); ++i) {
+    for (size_t i = 0; i < mDevices.size(); ++i) {
       ECBusDeviceHandler *handler = mDevices[i];
-      if(handler->mDeviceType == ECBusDeviceHandler::DeviceType::ECModule) {
+      if (handler->mDeviceType == ECBusDeviceHandler::DeviceType::ECModule) {
         continue;
       }
 
       ECDeviceHandler *deviceHandler = static_cast<ECDeviceHandler *>(handler);
       ECDeviceModel &deviceModel = deviceHandler->mECDeviceModel;
 
-      ec_slave_config_t *sc = ecrt_master_slave_config(
-        mECController,
-        deviceModel.mAlias,
-        deviceModel.mPosition,
-        deviceModel.mVendorId,
-        deviceModel.mProductCode);
-      
-      if(sc == nullptr) {
-        DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n",
-          scmECConfigDeviceFailed,
-          mConfig.mECControllerId,
-          deviceModel.mPosition);
+      ec_slave_config_t *sc = ecrt_master_slave_config(mECController, deviceModel.mAlias, deviceModel.mPosition,
+                                                       deviceModel.mVendorId, deviceModel.mProductCode);
+
+      if (sc == nullptr) {
+        DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n", scmECConfigDeviceFailed,
+                     mConfig.mECControllerId, deviceModel.mPosition);
         return;
       }
 
@@ -243,64 +232,55 @@ namespace forte::eclipse4diac::io::ethercat {
         util::CCriticalRegion modelRegion(deviceModel.mMutex);
         deviceModel.mFrozen = true;
 
-        if(deviceModel.mSyncList.size() > 0) {
+        if (deviceModel.mSyncList.size() > 0) {
           ec_sync_info_t *syncInfo = deviceModel.getSyncs();
-          if(ecrt_slave_config_pdos(sc, EC_END, syncInfo)) {
-            DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n"
-                         ,scmECConfigDevicePdoFailed
-                         ,mConfig.mECControllerId
-                         ,deviceModel.mPosition);
+          if (ecrt_slave_config_pdos(sc, EC_END, syncInfo)) {
+            DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n",
+                         scmECConfigDevicePdoFailed, mConfig.mECControllerId, deviceModel.mPosition);
             return;
           }
         }
 
-        for(size_t j = 0; j < deviceModel.mEntryRegList.size(); j++) {
+        for (size_t j = 0; j < deviceModel.mEntryRegList.size(); j++) {
           EntryReg &entryReg = deviceModel.mEntryRegList[j];
-          const int offset = ecrt_slave_config_reg_pdo_entry_pos(sc,
-                                                                 entryReg.mSyncIndex,
-                                                                 entryReg.mPdoPos,
-                                                                 entryReg.mEntryPos,
-                                                                 mECDomain,
-                                                                 &entryReg.mBitPosition);
-          if(offset < 0) {
-            DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u, PDO entry 0x%04X:%02X.\n"
-                         ,scmECRegisterPdoEntryFailed
-                         ,mConfig.mECControllerId
-                         ,deviceModel.mPosition
-                         ,static_cast<unsigned int>(entryReg.mIndex)
-                         ,static_cast<unsigned int>(entryReg.mSubIndex));
+          const int offset = ecrt_slave_config_reg_pdo_entry_pos(sc, entryReg.mSyncIndex, entryReg.mPdoPos,
+                                                                 entryReg.mEntryPos, mECDomain, &entryReg.mBitPosition);
+          if (offset < 0) {
+            DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u, PDO entry 0x%04X:%02X.\n",
+                         scmECRegisterPdoEntryFailed, mConfig.mECControllerId, deviceModel.mPosition,
+                         static_cast<unsigned int>(entryReg.mIndex), static_cast<unsigned int>(entryReg.mSubIndex));
             return;
           }
           entryReg.mDomainOffset = static_cast<unsigned int>(offset);
-          DEVLOG_INFO("ethercat[BusHandler]: [%zu] 0x%04X:%u → offset=%u.%u\n"
-                      ,j
-                      ,entryReg.mIndex
-                      ,entryReg.mSubIndex
-                      ,entryReg.mDomainOffset
-                      ,entryReg.mBitPosition);
+          DEVLOG_INFO("ethercat[BusHandler]: [%zu] 0x%04X:%u → offset=%u.%u\n", j, entryReg.mIndex, entryReg.mSubIndex,
+                      entryReg.mDomainOffset, entryReg.mBitPosition);
         }
       }
       deviceModel.commitDomainOffsets();
 
-      DEVLOG_INFO("ethercat[BusHandler]: Configured device - Alias: %u, Position: %u, VendorId: 0x%08X, ProductCode: 0x%08X\n"
-                  ,deviceModel.mAlias, deviceModel.mPosition, deviceModel.mVendorId, deviceModel.mProductCode);
+      DEVLOG_INFO(
+          "ethercat[BusHandler]: Configured device - Alias: %u, Position: %u, VendorId: 0x%08X, ProductCode: 0x%08X\n",
+          deviceModel.mAlias, deviceModel.mPosition, deviceModel.mVendorId, deviceModel.mProductCode);
     }
 
     const int activateRet = ecrt_master_activate(mECController);
-    if(activateRet) {
-      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerActivateFailed, mConfig.mECControllerId);
+    if (activateRet) {
+      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerActivateFailed,
+                   mConfig.mECControllerId);
       return;
     }
 
     mECDomainPd = ecrt_domain_data(mECDomain);
-    if(mECDomainPd == nullptr) {
-      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECGetDomainProcessDataFailed, mConfig.mECControllerId);
+    if (mECDomainPd == nullptr) {
+      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECGetDomainProcessDataFailed,
+                   mConfig.mECControllerId);
       return;
     }
 
     ec_master_state_t ms;
     ecrt_master_state(mECController, &ms);
-    DEVLOG_INFO("ethercat[BusHandler]: Initial state - Devices responding: %u, AL States: 0x%02x\n", ms.slaves_responding, ms.al_states);
+    DEVLOG_INFO("ethercat[BusHandler]: Initial state - Devices responding: %u, AL States: 0x%02x\n",
+                ms.slaves_responding, ms.al_states);
 
     size_t domainSize = ecrt_domain_size(mECDomain);
     DEVLOG_INFO("ethercat[BusHandler]: Domain size: %zu bytes\n", domainSize);
@@ -311,29 +291,29 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECBusHandler::runLoop() {
-    if(!mInitializedFlag){
+    if (!mInitializedFlag) {
       return;
     }
 
-    while(isAlive()) {
+    while (isAlive()) {
       // Wait until Controller FB enabled.
-      while(!mEnableFlag && isAlive()) {
+      while (!mEnableFlag && isAlive()) {
         sleepThread(10);
       }
 
-      if(!mLoopPreparedFlag) {
+      if (!mLoopPreparedFlag) {
         DEVLOG_INFO("ethercat[BusHandler]: All devices initialized. prepareLoop...\n");
         prepareLoop();
         // Check if prepareLoop executed successfully.
-        if(!mLoopPreparedFlag) {
+        if (!mLoopPreparedFlag) {
           DEVLOG_INFO("ethercat[BusHandler]: PrepareLoop failed.\n");
           return;
         }
 
-        //If executed here, then prepareLoop executed successfully.
+        // If executed here, then prepareLoop executed successfully.
         clock_gettime(CLOCK_MONOTONIC, &mWakeupTime);
         mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS; // µs → ns (PERIOD_NS = 1000)
-        while(mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
+        while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
           mWakeupTime.tv_nsec -= NSEC_PER_SEC;
           mWakeupTime.tv_sec++;
         }
@@ -341,17 +321,17 @@ namespace forte::eclipse4diac::io::ethercat {
       }
 
       int ret = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &mWakeupTime, NULL);
-      if(ret) {
+      if (ret) {
         mError = "ethercat[BusHandler]: clock_nanosleep() failed";
-        DEVLOG_ERROR("%s: %s.\n", mError,strerror(ret));
+        DEVLOG_ERROR("%s: %s.\n", mError, strerror(ret));
         break;
       }
 
       // Check if cycle is still enabled before executing
-      if(!mEnableFlag) {
+      if (!mEnableFlag) {
         // Update wakeup time even when paused to avoid time drif
         mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
-        while(mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
+        while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
           mWakeupTime.tv_nsec -= NSEC_PER_SEC;
           mWakeupTime.tv_sec++;
         }
@@ -361,7 +341,7 @@ namespace forte::eclipse4diac::io::ethercat {
       ecrt_master_receive(mECController);
       ecrt_domain_process(mECDomain);
 
-      for(ECBusDeviceHandler *handler : mDevices) {
+      for (ECBusDeviceHandler *handler : mDevices) {
         // Update the device with domain data.
         handler->update(mECDomainPd);
       }
@@ -373,21 +353,20 @@ namespace forte::eclipse4diac::io::ethercat {
 
       // Calculate next wakeup time (same cycle as mUpdateInterval µs).
       mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
-      while(mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
+      while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
         mWakeupTime.tv_nsec -= NSEC_PER_SEC;
         mWakeupTime.tv_sec++;
       }
     }
-
   }
 
   void ECBusHandler::enableECCycle(bool paEnableFlag) {
     mEnableFlag = paEnableFlag;
 
-    if(paEnableFlag && mLoopPreparedFlag) {
+    if (paEnableFlag && mLoopPreparedFlag) {
       clock_gettime(CLOCK_MONOTONIC, &mWakeupTime);
       mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
-      while(mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
+      while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
         mWakeupTime.tv_nsec -= NSEC_PER_SEC;
         mWakeupTime.tv_sec++;
       }
@@ -411,4 +390,4 @@ namespace forte::eclipse4diac::io::ethercat {
     return *mEsiIoConfigurator;
   }
 
-}
+} // namespace forte::eclipse4diac::io::ethercat
