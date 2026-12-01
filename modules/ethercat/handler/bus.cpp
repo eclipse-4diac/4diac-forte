@@ -208,23 +208,25 @@ namespace forte::eclipse4diac::io::ethercat {
 
     const size_t imageSize = (desc.mDirection == forte::io::IOMapper::In) ? device->mUpdateRecvImage.size()
                                                                           : device->mUpdateSendImage.size();
-    if (static_cast<size_t>(desc.mOffset) + desc.mByteLength > imageSize) {
+    // A 1-bit entry takes one whole byte in the process image.
+    const unsigned int byteLength = (desc.mBitLength + 7U) / 8U;
+    if (static_cast<size_t>(desc.mOffset) + byteLength > imageSize) {
       DEVLOG_ERROR("ethercat[BusHandler]: Handle '%s' (offset %u, %u bytes) exceeds the process image of device %zu "
                    "(%zu bytes).\n",
-                   desc.mId.c_str(), static_cast<unsigned int>(desc.mOffset),
-                   static_cast<unsigned int>(desc.mByteLength), desc.mSlaveIndex, imageSize);
+                   desc.mId.c_str(), static_cast<unsigned int>(desc.mOffset), byteLength, desc.mSlaveIndex, imageSize);
       return nullptr;
     }
 
     CIEC_ANY::EDataTypeID type;
-    switch (desc.mByteLength) {
-      case 1: type = CIEC_ANY::EDataTypeID::e_BYTE; break;
-      case 2: type = CIEC_ANY::EDataTypeID::e_WORD; break;
-      case 4: type = CIEC_ANY::EDataTypeID::e_DWORD; break;
-      case 8: type = CIEC_ANY::EDataTypeID::e_LWORD; break;
+    switch (desc.mBitLength) {
+      case 1: type = CIEC_ANY::EDataTypeID::e_BOOL; break;
+      case 8: type = CIEC_ANY::EDataTypeID::e_BYTE; break;
+      case 16: type = CIEC_ANY::EDataTypeID::e_WORD; break;
+      case 32: type = CIEC_ANY::EDataTypeID::e_DWORD; break;
+      case 64: type = CIEC_ANY::EDataTypeID::e_LWORD; break;
       default:
-        DEVLOG_ERROR("ethercat[BusHandler]: Unsupported handle byte length %u at device %zu offset %u.\n",
-                     static_cast<unsigned int>(desc.mByteLength), desc.mSlaveIndex,
+        DEVLOG_ERROR("ethercat[BusHandler]: Unsupported handle bit length %u at device %zu offset %u.\n",
+                     static_cast<unsigned int>(desc.mBitLength), desc.mSlaveIndex,
                      static_cast<unsigned int>(desc.mOffset));
         return nullptr;
     }

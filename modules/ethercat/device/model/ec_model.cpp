@@ -37,7 +37,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   EntryReg::EntryReg(uint16_t paIndex, uint8_t paSubIndex, uint8_t paSyncIndex, unsigned int paPdoPos, unsigned int paEntryPos) :
     mIndex(paIndex), mSubIndex(paSubIndex), mSyncIndex(paSyncIndex), mPdoPos(paPdoPos), mEntryPos(paEntryPos),
-    mDomainOffset(0), mBitPosition(0), mOffsetValid(false), mHandleOffset(nullptr) {
+    mDomainOffset(0), mBitPosition(0), mOffsetValid(false), mHandleOffset(nullptr), mHandleBitPosition(nullptr) {
   }
 
   ECDeviceModel::ECDeviceModel(uint16_t paAlias, uint16_t paPosition, uint32_t paVendorId, uint32_t paProductCode, uint32_t paSlotIndexInc, uint32_t paSlotPdoInc) :
@@ -116,9 +116,9 @@ namespace forte::eclipse4diac::io::ethercat {
     return paRegIndex < mEntryRegList.size() && (!paRequireDomainOffset || mEntryRegList[paRegIndex].mOffsetValid);
   }
 
-  bool ECDeviceModel::bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset) {
+  bool ECDeviceModel::bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset, unsigned int *paHandleBitPosition) {
     util::CCriticalRegion criticalRegion(mMutex);
-    if (paRegIndex >= mEntryRegList.size() || paHandleOffset == nullptr) {
+    if (paRegIndex >= mEntryRegList.size() || paHandleOffset == nullptr || paHandleBitPosition == nullptr) {
       return false;
     }
     EntryReg &reg = mEntryRegList[paRegIndex];
@@ -126,8 +126,10 @@ namespace forte::eclipse4diac::io::ethercat {
       return false;
     }
     reg.mHandleOffset = paHandleOffset;
+    reg.mHandleBitPosition = paHandleBitPosition;
     if (reg.mOffsetValid) {
       *paHandleOffset = reg.mDomainOffset;
+      *paHandleBitPosition = reg.mBitPosition;
     }
     return true;
   }
@@ -137,6 +139,7 @@ namespace forte::eclipse4diac::io::ethercat {
     for (EntryReg &reg : mEntryRegList) {
       if (reg.mHandleOffset == paHandleOffset) {
         reg.mHandleOffset = nullptr;
+        reg.mHandleBitPosition = nullptr;
       }
     }
   }
@@ -147,6 +150,7 @@ namespace forte::eclipse4diac::io::ethercat {
       reg.mOffsetValid = true;
       if (reg.mHandleOffset != nullptr) {
         *reg.mHandleOffset = reg.mDomainOffset;
+        *reg.mHandleBitPosition = reg.mBitPosition;
       }
     }
   }
