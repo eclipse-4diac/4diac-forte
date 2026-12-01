@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Moritz Pflaum - configure the PDOs whenever the device has any
  *******************************************************************************/
 
 // #include <sched.h>
@@ -232,7 +233,7 @@ namespace forte::eclipse4diac::io::ethercat {
         util::CCriticalRegion modelRegion(deviceModel.mMutex);
         deviceModel.mFrozen = true;
 
-        if (deviceModel.mSyncList.size() > 0) {
+        if (!deviceModel.mPdoList.empty() || !deviceModel.mSyncList.empty()) {
           ec_sync_info_t *syncInfo = deviceModel.getSyncs();
           if (ecrt_slave_config_pdos(sc, EC_END, syncInfo)) {
             DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n",
