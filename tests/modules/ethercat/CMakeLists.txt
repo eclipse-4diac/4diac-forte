@@ -15,3 +15,4 @@
 #############################################################################
 
 forte_test_add_sourcefile_cpp(ECController_tester.cpp)
+forte_test_add_sourcefile_cpp(drop_handles_test.cpp)
