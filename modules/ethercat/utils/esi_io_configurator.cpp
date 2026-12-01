@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,8 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - take sync managers from the ESI
+ *   Moritz Pflaum - ignore PDOs whose Sm is not a sync manager index
  *******************************************************************************/
 
 #include "esi_io_configurator.h"
@@ -18,10 +20,12 @@
 #include "../handler/bus.h"
 #include "../types/ECDevice.h"
 #include "../types/ECModule.h"
+#include "ecrt.h"
 #include "esi_xml_utils.h"
 #include "forte/util/criticalregion.h"
 #include "forte/util/devlog.h"
 
+#include <optional>
 #include <string>
 #include <tinyxml.h>
 #include <vector>
@@ -42,6 +46,7 @@ namespace forte::eclipse4diac::io::ethercat {
     struct EsiPdo {
       uint16_t mIndex;
       SyncDir mDir;
+      uint8_t mSmIndex;
       std::vector<EsiPdoEntry> mEntries;
     };
 
@@ -63,25 +68,52 @@ namespace forte::eclipse4diac::io::ethercat {
       return paEntry.mIndex == 0;
     }
 
-    /** Selects PDOs like the IDE's ESI import, so that the n-th non-padding entry of a direction belongs to IN_n/OUT_n. */
-    void readPdos(const TiXmlElement *paElement,
-                  const char *paPdoType,
-                  SyncDir paDir,
-                  bool paModule,
-                  std::vector<EsiPdo> &paPdos) {
-      const uint32_t moduleSm = (paDir == SyncDir::Out) ? 2U : 3U;
+    /** Reads the Sm attribute of paPdo (xs:int in the ESI schema: optional sign, decimal digits, surrounding
+     *  whitespace allowed). Returns no value if Sm is missing, not such a number, has a minus sign or is not below
+     *  EC_MAX_SYNC_MANAGERS; such a PDO is not part of the process image.
+     */
+    std::optional<uint8_t> parseSyncManagerIndex(const TiXmlElement *paPdo) {
+      const char *sm = paPdo->Attribute("Sm");
+      if (sm == nullptr) {
+        return std::nullopt;
+      }
+      std::string text(sm);
+      const auto first = text.find_first_not_of(" \t\r\n");
+      if (first == std::string::npos) {
+        return std::nullopt;
+      }
+      text = text.substr(first, text.find_last_not_of(" \t\r\n") - first + 1);
+      if (text.front() == '+') {
+        text.erase(0, 1);
+      }
+      if (text.empty() || text.find_first_not_of("0123456789") != std::string::npos) {
+        return std::nullopt;
+      }
+      const auto firstNonZero = text.find_first_not_of('0');
+      text = (firstNonZero == std::string::npos) ? "0" : text.substr(firstNonZero);
+      if (text.size() > 2) {
+        return std::nullopt;
+      }
+      const unsigned long value = std::stoul(text);
+      if (value >= EC_MAX_SYNC_MANAGERS) {
+        return std::nullopt;
+      }
+      return static_cast<uint8_t>(value);
+    }
+
+    /** Selects PDOs like the IDE's ESI import, so that the n-th non-padding entry of a direction belongs to IN_n/OUT_n:
+     *  every PDO with a usable Sm attribute (see parseSyncManagerIndex()) is taken, on any sync manager. The IDE must
+     *  apply the same rule, otherwise the PDO entry count check fails or the pins are shifted.
+     */
+    void readPdos(const TiXmlElement *paElement, const char *paPdoType, SyncDir paDir, std::vector<EsiPdo> &paPdos) {
       for (const TiXmlElement *pdoElement = paElement->FirstChildElement(paPdoType); pdoElement != nullptr;
            pdoElement = pdoElement->NextSiblingElement(paPdoType)) {
-        const char *smText = pdoElement->Attribute("Sm");
-        if (smText == nullptr) {
-          continue;
-        }
-        const uint32_t sm = parseEcNumber(smText);
-        if (paModule ? (sm != moduleSm) : (sm != 2U && sm != 3U)) {
+        const std::optional<uint8_t> smIndex = parseSyncManagerIndex(pdoElement);
+        if (!smIndex) {
           continue;
         }
 
-        EsiPdo pdo{static_cast<uint16_t>(parseEcNumber(childText(pdoElement, "Index"))), paDir, {}};
+        EsiPdo pdo{static_cast<uint16_t>(parseEcNumber(childText(pdoElement, "Index"))), paDir, *smIndex, {}};
         for (const TiXmlElement *entry = pdoElement->FirstChildElement("Entry"); entry != nullptr;
              entry = entry->NextSiblingElement("Entry")) {
           pdo.mEntries.push_back({static_cast<uint16_t>(parseEcNumber(childText(entry, "Index"))),
@@ -93,10 +125,10 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     /** Inputs (TxPdo) come first, matching the order of the FB's IN_x and OUT_x pins. */
-    std::vector<EsiPdo> readDefaultPdos(const TiXmlElement *paElement, bool paModule) {
+    std::vector<EsiPdo> readDefaultPdos(const TiXmlElement *paElement) {
       std::vector<EsiPdo> pdos;
-      readPdos(paElement, "TxPdo", SyncDir::In, paModule, pdos);
-      readPdos(paElement, "RxPdo", SyncDir::Out, paModule, pdos);
+      readPdos(paElement, "TxPdo", SyncDir::In, pdos);
+      readPdos(paElement, "RxPdo", SyncDir::Out, pdos);
       return pdos;
     }
 
@@ -125,19 +157,19 @@ namespace forte::eclipse4diac::io::ethercat {
 
     /** The caller must hold the model mutex. */
     void addProcessData(ECDeviceModel &paModel, ECBusDeviceHandler &paHandler, const std::vector<EsiPdo> &paPdos) {
-      // getSyncs() puts all outputs into one SM and all inputs into another, so this is the bit offset inside the SM.
-      unsigned int syncBitOffset[2] = {paModel.syncBitLength(SyncDir::In), paModel.syncBitLength(SyncDir::Out)};
       uint16_t imageSize[2] = {0, 0};
       std::vector<ECBusDeviceHandler::ProcessDataEntry> entries;
 
       for (const EsiPdo &pdo : paPdos) {
         const size_t dir = (pdo.mDir == SyncDir::In) ? 0 : 1;
-        paModel.addPdo(pdo.mIndex, pdo.mDir);
+        paModel.addPdo(pdo.mIndex, pdo.mDir, pdo.mSmIndex);
         for (const EsiPdoEntry &entry : pdo.mEntries) {
+          // Bit offset of this entry inside its sync manager: the entries added before it on the same sync manager.
+          const unsigned int syncBitOffset = paModel.syncBitLength(pdo.mSmIndex);
           paModel.addPdoEntry(pdo.mIndex, entry.mIndex, entry.mSubIndex, entry.mBitLength);
           if (!isPadding(entry)) {
             const size_t regIndex = paModel.addEntryReg();
-            const bool mappable = (syncBitOffset[dir] % 8 == 0) && isMappableBitLength(entry.mBitLength);
+            const bool mappable = (syncBitOffset % 8 == 0) && isMappableBitLength(entry.mBitLength);
             entries.push_back({(pdo.mDir == SyncDir::In) ? forte::io::IOMapper::In : forte::io::IOMapper::Out,
                                entry.mIndex,
                                entry.mSubIndex,
@@ -149,7 +181,6 @@ namespace forte::eclipse4diac::io::ethercat {
               imageSize[dir] = static_cast<uint16_t>(imageSize[dir] + entry.mBitLength / 8);
             }
           }
-          syncBitOffset[dir] += entry.mBitLength;
         }
       }
 
@@ -212,7 +243,7 @@ namespace forte::eclipse4diac::io::ethercat {
       return false;
     }
 
-    const std::vector<EsiPdo> pdos = readDefaultPdos(deviceElement, false);
+    const std::vector<EsiPdo> pdos = readDefaultPdos(deviceElement);
     if (!checkMappingCount(pdos, paDevice.numInMappings(), paDevice.numOutMappings(), paErrMsg)) {
       DEVLOG_ERROR("ethercat[EsiIoConfigurator]: Device %zu (ProductCode 0x%08X): %s.\n",
                    paDeviceHandler->index(), paProductCode, paErrMsg.c_str());
@@ -264,7 +295,7 @@ namespace forte::eclipse4diac::io::ethercat {
       return false;
     }
 
-    std::vector<EsiPdo> pdos = readDefaultPdos(moduleElement, true);
+    std::vector<EsiPdo> pdos = readDefaultPdos(moduleElement);
     if (!checkMappingCount(pdos, paModule.numInMappings(), paModule.numOutMappings(), paErrMsg)) {
       DEVLOG_ERROR("ethercat[EsiIoConfigurator]: Module %zu (ModuleIdent 0x%08X): %s.\n",
                    paModuleHandler->index(), paModuleIdent, paErrMsg.c_str());
