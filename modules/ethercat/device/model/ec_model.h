@@ -61,6 +61,7 @@ namespace forte::eclipse4diac::io::ethercat {
       unsigned int mBitPosition;
       bool mOffsetValid;
       unsigned int *mHandleOffset;
+      unsigned int *mHandleBitPosition;
 
       EntryReg(
           uint16_t paIndex, uint8_t paSubIndex, uint8_t paSyncIndex, unsigned int paPdoPos, unsigned int paEntryPos);
@@ -123,8 +124,9 @@ namespace forte::eclipse4diac::io::ethercat {
 
       // The following functions lock mMutex themselves.
       bool hasEntryReg(size_t paRegIndex, bool paRequireDomainOffset);
-      /** Fails if the entry is not registered or already bound to another handle. */
-      bool bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset);
+      /** Binds the domain byte offset and bit position of a handle to the entry. Fails if the entry is not registered
+       *  or already bound to another handle. */
+      bool bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset, unsigned int *paHandleBitPosition);
       void unbindHandleOffset(const unsigned int *paHandleOffset);
       void commitDomainOffsets();
 

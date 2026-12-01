@@ -84,7 +84,8 @@ namespace forte::eclipse4diac::io::ethercat {
     // The domain offset has to be in place before update() can see the handle.
     ECDeviceHandler *device = mBus.getParentDevice(this);
     if (device == nullptr ||
-        !device->mECDeviceModel.bindHandleOffset(paHandle->entryRegIndex(), paHandle->ecDomainOffsetPtr())) {
+        !device->mECDeviceModel.bindHandleOffset(paHandle->entryRegIndex(), paHandle->ecDomainOffsetPtr(),
+                                                 paHandle->ecDomainBitPositionPtr())) {
       const std::string_view id = paHandle->getId();
       DEVLOG_ERROR("ethercat[BusDeviceHandler]: PDO entry 0x%04X:%02X of handle '%.*s' is not registered or already "
                    "mapped by another handle.\n",
