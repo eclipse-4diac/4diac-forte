@@ -95,7 +95,7 @@ namespace forte::eclipse4diac::io::ethercat {
     forte::io::IOMapper &mapper = forte::io::IOMapper::getInstance();
 
     // During shutdown the parent device and its model may already be destroyed.
-    if (mBus.isShuttingDown()) {
+    if (!mBus.isShuttingDown()) {
       if (ECDeviceHandler *device = mBus.getParentDevice(this); device != nullptr) {
         for (auto &handle : mInputs) {
           device->mECDeviceModel.unbindHandleOffset(handle->ecDomainOffsetPtr());
