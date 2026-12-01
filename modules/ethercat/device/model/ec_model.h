@@ -98,7 +98,10 @@ namespace forte::eclipse4diac::io::ethercat {
       ECDeviceModel &operator=(const ECDeviceModel &) = delete;
 
       // The caller must hold mMutex for the following functions.
-      void addSync(uint8_t paSyncIndex, SyncDir paDir);
+      /** Declares the sync manager paSyncIndex as Inputs/Outputs. Returns false and adds nothing if paSyncIndex is not
+       *  below EC_MAX_SYNC_MANAGERS.
+       */
+      bool addSync(uint8_t paSyncIndex, SyncDir paDir);
       /** Adds a PDO on the sync manager paSmIndex. Returns false and adds nothing if paSmIndex is not below
        *  EC_MAX_SYNC_MANAGERS; the entries of such a PDO must not be added either.
        */
@@ -109,8 +112,10 @@ namespace forte::eclipse4diac::io::ethercat {
       /** Returns the bit length of the PDO entries added so far on the sync manager paSyncIndex. */
       unsigned int syncBitLength(uint8_t paSyncIndex) const;
       /** Builds the sync manager configuration of the device for ecrt_slave_config_pdos(): one entry per sync manager
-       *  used by the PDOs, in ascending order, each with its PDOs and their entries, followed by the end marker (index
-       *  0xff). The direction of a sync manager is taken from the type of its PDOs.
+       *  that is used by the PDOs or declared as Inputs/Outputs in the ESI (mSyncList), in ascending order, each with
+       *  its PDOs and their entries, followed by the end marker (index 0xff). A declared sync manager without PDOs gets
+       *  an entry without PDOs, so that the master clears its PDO assignment. The direction of a sync manager is taken
+       *  from its ESI <Sm> declaration, for a sync manager without one from the type of its PDOs.
        *  The returned array is owned by the model and stays valid until the next call, cleanupSync() or the destruction
        *  of the model.
        */
