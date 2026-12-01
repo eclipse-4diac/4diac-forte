@@ -16,3 +16,4 @@
 
 forte_test_add_sourcefile_cpp(ECController_tester.cpp)
 forte_test_add_sourcefile_cpp(ec_model_tester.cpp)
+forte_test_add_sourcefile_cpp(ec_device_handle_tester.cpp)

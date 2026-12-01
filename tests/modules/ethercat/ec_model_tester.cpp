@@ -12,6 +12,7 @@
  *
  * Contributors:
  *   Tim Grocki - initial API and implementation
+ *   Tim Grocki - support 1-bit PDO entries
  *******************************************************************************/
 #include <boost/test/unit_test.hpp>
 
@@ -287,6 +288,40 @@ namespace forte::eclipse4diac::io::ethercat {
     checkSync(syncs[1], 3, EC_DIR_INPUT, 1);
     BOOST_TEST(syncs[1].pdos[0].index == 0x1a00);
     BOOST_TEST(syncs[2].index == 0xff);
+  }
+
+  BOOST_AUTO_TEST_CASE(boundHandleGetsDomainOffsetAndBitPosition) {
+    ECDeviceModel model(0, 1, 0x2, 0x3f03052, 0, 0);
+    model.addPdo(0x1a00, SyncDir::In, 0);
+    model.addPdoEntry(0x1a00, 0x6000, 1, 1);
+    const size_t early = model.addEntryReg();
+    model.addPdo(0x1a01, SyncDir::In, 0);
+    model.addPdoEntry(0x1a01, 0x6010, 1, 1);
+    const size_t late = model.addEntryReg();
+
+    unsigned int earlyOffset = 99;
+    unsigned int earlyBit = 99;
+    BOOST_TEST(model.bindHandleOffset(early, &earlyOffset, &earlyBit));
+    BOOST_TEST(earlyOffset == 99U);
+    BOOST_TEST(earlyBit == 99U);
+
+    model.mEntryRegList[early].mDomainOffset = 4;
+    model.mEntryRegList[early].mBitPosition = 0;
+    model.mEntryRegList[late].mDomainOffset = 4;
+    model.mEntryRegList[late].mBitPosition = 1;
+    model.commitDomainOffsets();
+    BOOST_TEST(earlyOffset == 4U);
+    BOOST_TEST(earlyBit == 0U);
+
+    unsigned int lateOffset = 0;
+    unsigned int lateBit = 0;
+    BOOST_TEST(model.bindHandleOffset(late, &lateOffset, &lateBit));
+    BOOST_TEST(lateOffset == 4U);
+    BOOST_TEST(lateBit == 1U);
+
+    unsigned int otherOffset = 0;
+    unsigned int otherBit = 0;
+    BOOST_TEST(!model.bindHandleOffset(late, &otherOffset, &otherBit));
   }
 
   BOOST_AUTO_TEST_SUITE_END()

@@ -11,6 +11,7 @@
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - take sync managers from the ESI
  *   Moritz Pflaum - ignore PDOs whose Sm is not a sync manager index
+ *   Tim Grocki - support 1-bit PDO entries
  *******************************************************************************/
 
 #include "esi_io_configurator.h"
@@ -151,8 +152,19 @@ namespace forte::eclipse4diac::io::ethercat {
       return true;
     }
 
-    bool isMappableBitLength(uint8_t paBitLength) {
-      return paBitLength == 8 || paBitLength == 16 || paBitLength == 32 || paBitLength == 64;
+    /** A 1-bit entry can sit at any bit of the domain (IgH reports its bit position), wider entries must be byte
+     *  aligned and have the size of an IO type. */
+    bool isMappable(uint8_t paBitLength, unsigned int paSyncBitOffset) {
+      if (paBitLength == 1) {
+        return true;
+      }
+      return (paSyncBitOffset % 8 == 0) &&
+             (paBitLength == 8 || paBitLength == 16 || paBitLength == 32 || paBitLength == 64);
+    }
+
+    /** A 1-bit entry takes one whole byte (0 or 1) in the process image of the device. */
+    uint16_t imageBytes(uint8_t paBitLength) {
+      return static_cast<uint16_t>((paBitLength + 7U) / 8U);
     }
 
     /** The caller must hold the model mutex. */
@@ -169,7 +181,7 @@ namespace forte::eclipse4diac::io::ethercat {
           paModel.addPdoEntry(pdo.mIndex, entry.mIndex, entry.mSubIndex, entry.mBitLength);
           if (!isPadding(entry)) {
             const size_t regIndex = paModel.addEntryReg();
-            const bool mappable = (syncBitOffset % 8 == 0) && isMappableBitLength(entry.mBitLength);
+            const bool mappable = isMappable(entry.mBitLength, syncBitOffset);
             entries.push_back({(pdo.mDir == SyncDir::In) ? forte::io::IOMapper::In : forte::io::IOMapper::Out,
                                entry.mIndex,
                                entry.mSubIndex,
@@ -178,7 +190,7 @@ namespace forte::eclipse4diac::io::ethercat {
                                mappable,
                                regIndex});
             if (mappable) {
-              imageSize[dir] = static_cast<uint16_t>(imageSize[dir] + entry.mBitLength / 8);
+              imageSize[dir] = static_cast<uint16_t>(imageSize[dir] + imageBytes(entry.mBitLength));
             }
           }
         }
@@ -222,7 +234,7 @@ namespace forte::eclipse4diac::io::ethercat {
                                             entry.mDirection,
                                             paHandler.index(),
                                             entry.mImageOffset,
-                                            static_cast<uint8_t>(entry.mBitLength / 8),
+                                            entry.mBitLength,
                                             entry.mIndex,
                                             entry.mSubIndex,
                                             entry.mEntryRegIndex);

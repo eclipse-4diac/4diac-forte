@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - support 1-bit PDO entries
  *******************************************************************************/
 
 #include "bus_device_handler.h"
@@ -80,7 +81,8 @@ namespace forte::eclipse4diac::io::ethercat {
     // The domain offset has to be in place before update() can see the handle.
     ECDeviceHandler *device = mBus.getParentDevice(this);
     if (device == nullptr ||
-        !device->mECDeviceModel.bindHandleOffset(paHandle->entryRegIndex(), paHandle->ecDomainOffsetPtr())) {
+        !device->mECDeviceModel.bindHandleOffset(paHandle->entryRegIndex(), paHandle->ecDomainOffsetPtr(),
+                                                 paHandle->ecDomainBitPositionPtr())) {
       const std::string_view id = paHandle->getId();
       DEVLOG_ERROR("ethercat[BusDeviceHandler]: PDO entry 0x%04X:%02X of handle '%.*s' is not registered or already "
                    "mapped by another handle.\n",

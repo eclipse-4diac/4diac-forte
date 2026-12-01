@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - support 1-bit PDO entries
  *******************************************************************************/
 
 #pragma once
@@ -52,6 +53,11 @@ namespace forte::eclipse4diac::io::ethercat {
       /** Domain byte offset, written by ECDeviceModel when the handle is bound or the domain is registered. */
       unsigned int *ecDomainOffsetPtr() {
         return &mECDomainDataOffset;
+      }
+
+      /** Bit position (0-7) within the domain byte, used by sub-byte (BOOL) entries. */
+      unsigned int *ecDomainBitPositionPtr() {
+        return &mECDomainBitPosition;
       }
 
       void set(const CIEC_ANY &) override;
@@ -100,6 +106,7 @@ namespace forte::eclipse4diac::io::ethercat {
       const size_t mEntryRegIndex;
 
       unsigned int mECDomainDataOffset;
+      unsigned int mECDomainBitPosition;
       ECBusDeviceHandler &mDevice;
       arch::CSyncObject &mUpdateMutex;
 
