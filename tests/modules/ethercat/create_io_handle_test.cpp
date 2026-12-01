@@ -38,6 +38,7 @@ namespace forte::eclipse4diac::io::ethercat {
     constexpr size_t cMissingDeviceIndex = 0;
     constexpr size_t cConfiguredDeviceIndex = 0;
     constexpr uint16_t cTxPdoIndex = 0x1A00;
+    constexpr uint8_t cTxSyncIndex = 3;
     constexpr uint16_t cInputEntryIndex = 0x6000;
     constexpr uint8_t cInputEntrySubIndex = 0x01;
     constexpr uint8_t cInputEntryBits = 8;
@@ -76,7 +77,7 @@ namespace forte::eclipse4diac::io::ethercat {
      */
     size_t addInputEntry(ECDeviceModel &paModel) {
       util::CCriticalRegion region(paModel.mMutex);
-      paModel.addPdo(cTxPdoIndex, SyncDir::In);
+      paModel.addPdo(cTxPdoIndex, SyncDir::In, cTxSyncIndex);
       paModel.addPdoEntry(cTxPdoIndex, cInputEntryIndex, cInputEntrySubIndex, cInputEntryBits);
       return paModel.addEntryReg();
     }
