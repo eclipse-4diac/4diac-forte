@@ -159,6 +159,7 @@ namespace forte::eclipse4diac::io::ethercat {
     ECDeviceModel model(0, 9, 0x2, 0x1, 0, 0);
     BOOST_TEST(!model.addPdo(0x1a00, SyncDir::In, 255));
     BOOST_TEST(!model.addPdo(0x1a01, SyncDir::In, 16));
+    BOOST_TEST(!model.addSync(16, SyncDir::In));
     BOOST_TEST(model.addPdo(0x1a02, SyncDir::In, 3));
     model.addPdoEntry(0x1a02, 0x6020, 1, 8);
     const size_t reg = model.addEntryReg();
@@ -247,6 +248,47 @@ namespace forte::eclipse4diac::io::ethercat {
     BOOST_TEST(model.syncBitLength(0) == 9U);
     BOOST_TEST(model.syncBitLength(1) == 16U);
     BOOST_TEST(model.syncBitLength(2) == 0U);
+  }
+
+  BOOST_AUTO_TEST_CASE(pdoTypeNotMatchingEsiSyncUsesEsiDirection) {
+    ECDeviceModel model(0, 1, 0x2, 0x1, 0, 0);
+    model.addSync(0, SyncDir::In);
+    model.addPdo(0x1600, SyncDir::Out, 0);
+    model.addPdoEntry(0x1600, 0x7000, 1, 8);
+
+    const ec_sync_info_t *syncs = model.getSyncs();
+    checkSync(syncs[0], 0, EC_DIR_INPUT, 1);
+    BOOST_TEST(syncs[1].index == 0xff);
+  }
+
+  BOOST_AUTO_TEST_CASE(withoutEsiSyncDeclarationsDirectionFromPdoType) {
+    // e.g. an ESI exported from the SII: <Sm> elements without Inputs/Outputs text
+    ECDeviceModel model(0, 8, 0x2, 0x1, 0, 0);
+    model.addPdo(0x1a00, SyncDir::In, 3);
+    model.addPdoEntry(0x1a00, 0x6000, 1, 8);
+    model.addPdo(0x1600, SyncDir::Out, 0);
+    model.addPdoEntry(0x1600, 0x7000, 1, 8);
+
+    const ec_sync_info_t *syncs = model.getSyncs();
+    checkSync(syncs[0], 0, EC_DIR_OUTPUT, 1);
+    checkSync(syncs[1], 3, EC_DIR_INPUT, 1);
+    BOOST_TEST(syncs[2].index == 0xff);
+  }
+
+  BOOST_AUTO_TEST_CASE(declaredSyncManagerWithoutPdosIsConfiguredEmpty) {
+    // e.g. an input terminal with mailbox: SM2 declared as Outputs, but no RxPdo assigned to it
+    ECDeviceModel model(0, 10, 0x2, 0x1, 0, 0);
+    model.addSync(2, SyncDir::Out);
+    model.addSync(3, SyncDir::In);
+    model.addPdo(0x1a00, SyncDir::In, 3);
+    model.addPdoEntry(0x1a00, 0x6000, 1, 16);
+
+    const ec_sync_info_t *syncs = model.getSyncs();
+    checkSync(syncs[0], 2, EC_DIR_OUTPUT, 0);
+    BOOST_TEST(syncs[0].pdos == nullptr);
+    checkSync(syncs[1], 3, EC_DIR_INPUT, 1);
+    BOOST_TEST(syncs[1].pdos[0].index == 0x1a00);
+    BOOST_TEST(syncs[2].index == 0xff);
   }
 
   BOOST_AUTO_TEST_SUITE_END()

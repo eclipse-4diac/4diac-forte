@@ -16,6 +16,7 @@
 #include "forte/util/criticalregion.h"
 #include "forte/util/devlog.h"
 
+#include <algorithm>
 #include <set>
 
 namespace forte::eclipse4diac::io::ethercat {
@@ -48,9 +49,16 @@ namespace forte::eclipse4diac::io::ethercat {
     cleanupSync();
   }
 
-  void ECDeviceModel::addSync(uint8_t paIndex, SyncDir paSyncDir) {
+  bool ECDeviceModel::addSync(uint8_t paIndex, SyncDir paSyncDir) {
+    if (paIndex >= EC_MAX_SYNC_MANAGERS) {
+      DEVLOG_WARNING("ethercat[ECDeviceModel]: Device position %u: the ESI declares the invalid sync manager index %u, "
+                     "skipping it.\n",
+                     static_cast<unsigned int>(mPosition), static_cast<unsigned int>(paIndex));
+      return false;
+    }
     Sync sync {paIndex, paSyncDir};
     mSyncList.push_back(sync);
+    return true;
   }
 
   bool ECDeviceModel::addPdo(uint16_t paIndex, SyncDir paSyncDir, uint8_t paSmIndex) {
@@ -169,34 +177,55 @@ namespace forte::eclipse4diac::io::ethercat {
     // Clean up previously cached syncs if any
     cleanupSync();
 
-    // Sync managers used by the PDOs, in ascending order and without duplicates.
+    // Sync managers used by the PDOs or declared in the ESI, in ascending order and without duplicates.
     std::set<uint8_t> smIndices;
     for (const Pdo &pdo : mPdoList) {
       smIndices.insert(pdo.mSmIndex);
+    }
+    for (const Sync &sync : mSyncList) {
+      smIndices.insert(sync.mIndex);
     }
 
     ec_sync_info_t *syncInfos = new ec_sync_info_t[smIndices.size() + 1];
 
     size_t s = 0;
     for (const uint8_t smIndex : smIndices) {
-      // Count the PDOs of this sync manager and take its direction from them; the last PDO wins.
+      // Direction from the ESI <Sm> declaration of this sync manager; without one, from the type of its PDOs.
+      const auto esiSync = std::find_if(mSyncList.begin(), mSyncList.end(),
+                                        [smIndex](const Sync &paSync) { return paSync.mIndex == smIndex; });
+      const bool hasEsiSync = (esiSync != mSyncList.end());
+      if (!hasEsiSync && !mSyncList.empty()) {
+        DEVLOG_WARNING("ethercat[ECDeviceModel]: Device position %u: SM%u is not an Inputs/Outputs sync manager in the "
+                       "ESI, using the direction of its PDOs.\n",
+                       static_cast<unsigned int>(mPosition), static_cast<unsigned int>(smIndex));
+      }
+      // Count the PDOs of this sync manager and check their direction; without an ESI declaration, the last PDO wins.
       unsigned int pdoCount = 0;
-      SyncDir dir = SyncDir::In;
+      SyncDir dir = hasEsiSync ? esiSync->mSyncDir : SyncDir::In;
       for (const Pdo &pdo : mPdoList) {
         if (pdo.mSmIndex == smIndex) {
-          if ((pdoCount > 0) && (pdo.mSyncDir != dir)) {
-            DEVLOG_WARNING("ethercat[ECDeviceModel]: Device position %u: SM%u has input and output PDOs (PDO 0x%04x "
-                           "differs), using the direction of the last PDO.\n",
-                           static_cast<unsigned int>(mPosition), static_cast<unsigned int>(smIndex),
-                           static_cast<unsigned int>(pdo.mIndex));
+          if (hasEsiSync) {
+            if (pdo.mSyncDir != dir) {
+              DEVLOG_WARNING("ethercat[ECDeviceModel]: Device position %u: PDO 0x%04x does not match the direction of "
+                             "SM%u in the ESI, using the ESI direction.\n",
+                             static_cast<unsigned int>(mPosition), static_cast<unsigned int>(pdo.mIndex),
+                             static_cast<unsigned int>(smIndex));
+            }
+          } else {
+            if ((pdoCount > 0) && (pdo.mSyncDir != dir)) {
+              DEVLOG_WARNING("ethercat[ECDeviceModel]: Device position %u: SM%u has input and output PDOs (PDO 0x%04x "
+                             "differs), using the direction of the last PDO.\n",
+                             static_cast<unsigned int>(mPosition), static_cast<unsigned int>(smIndex),
+                             static_cast<unsigned int>(pdo.mIndex));
+            }
+            dir = pdo.mSyncDir;
           }
           pdoCount++;
-          dir = pdo.mSyncDir;
         }
       }
 
       // PDOs of this sync manager with their entries.
-      ec_pdo_info_t *pdos = new ec_pdo_info_t[pdoCount];
+      ec_pdo_info_t *pdos = (pdoCount > 0) ? new ec_pdo_info_t[pdoCount] : nullptr;
       int pdoIdx = 0;
       for (const Pdo &pdo : mPdoList) {
         if (pdo.mSmIndex != smIndex) {
