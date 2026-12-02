@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - support 1-bit PDO entries
  *******************************************************************************/
 
 #pragma once
@@ -39,7 +40,7 @@ namespace forte::eclipse4diac::io::ethercat {
       class HandleDescriptor : public IODeviceMultiController::HandleDescriptor {
         public:
           uint16_t mOffset;
-          uint8_t mByteLength;
+          uint8_t mBitLength;
           uint16_t mEntryIndex;
           uint8_t mEntrySubIndex;
           size_t mEntryRegIndex;
@@ -48,13 +49,13 @@ namespace forte::eclipse4diac::io::ethercat {
                            forte::io::IOMapper::Direction paDirection,
                            size_t paDeviceIndex,
                            uint16_t paOffset,
-                           uint8_t paByteLength,
+                           uint8_t paBitLength,
                            uint16_t paEntryIndex,
                            uint8_t paEntrySubIndex,
                            size_t paEntryRegIndex) :
               IODeviceMultiController::HandleDescriptor(paId, paDirection, paDeviceIndex),
               mOffset(paOffset),
-              mByteLength(paByteLength),
+              mBitLength(paBitLength),
               mEntryIndex(paEntryIndex),
               mEntrySubIndex(paEntrySubIndex),
               mEntryRegIndex(paEntryRegIndex) {

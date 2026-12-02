@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,10 +9,12 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - support 1-bit PDO entries
  *******************************************************************************/
 
 #include "handle.h"
 #include "bus_device_handler.h"
+#include "forte/datatypes/forte_bool.h"
 #include "forte/datatypes/forte_byte.h"
 #include "forte/datatypes/forte_word.h"
 #include "forte/datatypes/forte_dword.h"
@@ -34,6 +36,7 @@ namespace forte::eclipse4diac::io::ethercat {
       mEntrySubIndex(paEntrySubIndex),
       mEntryRegIndex(paEntryRegIndex),
       mECDomainDataOffset(0),
+      mECDomainBitPosition(0),
       mDevice(paDevice),
       mUpdateMutex(mDevice.mUpdateMutex) {
     if (paDirection == forte::io::IOMapper::In) {
@@ -43,6 +46,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     switch (paType) {
+      case CIEC_ANY::EDataTypeID::e_BOOL:
       case CIEC_ANY::EDataTypeID::e_BYTE: mByteLength = 1; break;
       case CIEC_ANY::EDataTypeID::e_WORD: mByteLength = 2; break;
       case CIEC_ANY::EDataTypeID::e_DWORD: mByteLength = 4; break;
@@ -55,6 +59,15 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECDeviceHandle::syncDomainData(uint8_t *paECDomainData) {
     uint8_t *ecDomainData = paECDomainData + mECDomainDataOffset;
+    if (mType == CIEC_ANY::EDataTypeID::e_BOOL) {
+      const uint8_t mask = static_cast<uint8_t>(1U << mECDomainBitPosition);
+      if (isInput()) {
+        mBuffer[mOffset] = (*ecDomainData & mask) ? 1 : 0;
+      } else if (isOutput()) {
+        *ecDomainData = mBuffer[mOffset] ? (*ecDomainData | mask) : (*ecDomainData & ~mask);
+      }
+      return;
+    }
     if (isInput()) {
       memcpy(mBuffer.data() + mOffset, ecDomainData, mByteLength);
     } else if (isOutput()) {
@@ -64,6 +77,9 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECDeviceHandle::set(const CIEC_ANY &paValue) {
     switch (mType) {
+      case CIEC_ANY::EDataTypeID::e_BOOL:
+        mBuffer[mOffset] = static_cast<bool>(static_cast<const CIEC_BOOL &>(paValue)) ? 1 : 0;
+        break;
       case CIEC_ANY::EDataTypeID::e_BYTE: {
         uint8_t value = static_cast<const CIEC_BYTE &>(paValue);
         memcpy(mBuffer.data() + mOffset, &value, sizeof(uint8_t));
@@ -89,6 +105,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECDeviceHandle::get(CIEC_ANY &paValue) {
     switch (mType) {
+      case CIEC_ANY::EDataTypeID::e_BOOL: static_cast<CIEC_BOOL &>(paValue) = CIEC_BOOL(mBuffer[mOffset] != 0); break;
       case CIEC_ANY::EDataTypeID::e_BYTE: static_cast<CIEC_BYTE &>(paValue) = getByteValue(mBuffer); break;
       case CIEC_ANY::EDataTypeID::e_WORD: static_cast<CIEC_WORD &>(paValue) = getWordValue(mBuffer); break;
       case CIEC_ANY::EDataTypeID::e_DWORD: static_cast<CIEC_DWORD &>(paValue) = getDWordValue(mBuffer); break;
@@ -101,6 +118,7 @@ namespace forte::eclipse4diac::io::ethercat {
     bool result = false;
 
     switch (mType) {
+      case CIEC_ANY::EDataTypeID::e_BOOL:
       case CIEC_ANY::EDataTypeID::e_BYTE: result = getByteValue(mBuffer) == getByteValue(paOldBuffer); break;
       case CIEC_ANY::EDataTypeID::e_WORD: result = getWordValue(mBuffer) == getWordValue(paOldBuffer); break;
       case CIEC_ANY::EDataTypeID::e_DWORD: result = getDWordValue(mBuffer) == getDWordValue(paOldBuffer); break;
