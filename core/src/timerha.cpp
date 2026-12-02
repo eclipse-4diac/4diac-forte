@@ -57,6 +57,12 @@ namespace forte {
   }
 
   void CTimerHandler::unregisterTimedFB(CEventSourceFB *paTimedFB) {
+    {
+      // Registrations which have not been processed yet would be added after the removal list has been processed.
+      // Drop them now, registrations made after this call are kept.
+      util::CCriticalRegion criticalRegion(mAddListSync);
+      std::erase_if(mAddFBList, [paTimedFB](const STimedFBListEntry &entry) { return entry.mTimedFB == paTimedFB; });
+    }
     util::CCriticalRegion criticalRegion(mRemoveListSync);
     mRemoveFBList.push_back(paTimedFB);
   }
