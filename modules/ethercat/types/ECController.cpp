@@ -71,16 +71,20 @@ namespace forte::eclipse4diac::io::ethercat {
     var_STATUS = u""_WSTRING;
   }
 
-  void FORTE_ECController::readInputData(const TEventID paEIED) {
-    switch (paEIED){
-      case scmEventINITID:
-      case scmEventREQID:
+  void FORTE_ECController::readInputData(const TEventID paEIID) {
+    switch (paEIID) {
+      case scmEventINITID: {
         readData(0, var_QI, conn_QI);
-        readData(1, var_Enable, conn_Enable);
         readData(2, var_ControllerId, conn_ControllerId);
         readData(3, var_UpdateInterval, conn_UpdateInterval);
         break;
-      default:break;
+      }
+      case scmEventREQID: {
+        readData(0, var_QI, conn_QI);
+        readData(1, var_Enable, conn_Enable);
+        break;
+      }
+      default: break;
     }
   }
 
