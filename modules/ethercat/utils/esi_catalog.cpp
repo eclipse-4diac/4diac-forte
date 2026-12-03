@@ -97,14 +97,21 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     uint32_t vendorId = 0;
+    bool vendorIdPresent = false;
     std::string vendorName;
     if (auto *vendor = root->FirstChildElement("Vendor")) {
       if (auto *id = vendor->FirstChildElement("Id"); id && id->GetText()) {
         vendorId = parseEcNumber(id->GetText());
+        vendorIdPresent = true;
       }
       if (auto *name = vendor->FirstChildElement("Name"); name && name->GetText()) {
         vendorName = name->GetText();
       }
+    }
+    if (!vendorIdPresent) {
+      DEVLOG_ERROR(
+          "ethercat[EsiCatalog]: missing <Vendor><Id> in %s, its devices and modules are keyed as VendorId=0\n",
+          paFilePath.c_str());
     }
 
     // A key repeated within one file, such as several revisions of one device, is no duplicate: the lookup takes
