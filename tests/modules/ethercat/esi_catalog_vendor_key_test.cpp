@@ -12,6 +12,7 @@
  *
  * Contributors:
  *   Tim Grocki - unit tests for VendorId-keyed ESI catalog
+ *   Moritz Pflaum - tests for missing Vendor Id and vendor-scoped module lookup
  *******************************************************************************/
 #include <boost/test/unit_test.hpp>
 
@@ -19,6 +20,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <tinyxml.h>
@@ -30,6 +32,7 @@ namespace {
 
   constexpr uint32_t kVendorA = 0xAAu;
   constexpr uint32_t kVendorB = 0xBBu;
+  constexpr uint32_t kVendorZero = 0u;
   constexpr uint32_t kSharedProductCode = 0x1234u;
   constexpr uint32_t kSharedModuleIdent = 0x56u;
 
@@ -40,15 +43,13 @@ namespace {
     return text.str();
   }
 
-  std::string deviceFixture(uint32_t paVendorId, const char *paVendorName, const char *paTypeName) {
+  // std::nullopt writes a <Vendor> without <Id>
+  std::string deviceFixture(std::optional<uint32_t> paVendorId, const char *paVendorName, const char *paTypeName) {
+    const std::string vendorIdElement = paVendorId ? "    <Id>" + esiHex(*paVendorId) + "</Id>\n" : std::string();
     return std::string("<?xml version=\"1.0\" ?>\n"
                        "<EtherCATInfo>\n"
-                       "  <Vendor>\n"
-                       "    <Id>") +
-           esiHex(paVendorId) +
-           "</Id>\n"
-           "    <Name>" +
-           paVendorName +
+                       "  <Vendor>\n") +
+           vendorIdElement + "    <Name>" + paVendorName +
            "</Name>\n"
            "  </Vendor>\n"
            "  <Descriptions>\n"
@@ -225,6 +226,54 @@ BOOST_AUTO_TEST_CASE(KeyRepeatedInAnotherFileCountsOnce) {
   EsiCatalog catalog(dir.mPath.string());
   BOOST_TEST(catalog.deviceDuplicateCount() == 1u);
   BOOST_TEST(catalog.moduleDuplicateCount() == 1u);
+}
+
+// An ESI file without <Vendor><Id> is indexed under VendorId 0 and does not
+// resolve for a real vendor id.
+BOOST_AUTO_TEST_CASE(FileWithoutVendorIdIsKeyedAsVendorZero) {
+  TempDevicesDir dir;
+  writeFile(dir.mPath / "vendor_a.xml", deviceFixture(kVendorA, "VendorA", "DeviceA"));
+  writeFile(dir.mPath / "missing_id.xml", deviceFixture(std::nullopt, "MissingId", "Orphan"));
+
+  EsiCatalog catalog(dir.mPath.string());
+  std::string err;
+
+  auto *good = catalog.resolveDevice(kVendorA, kSharedProductCode, err);
+  BOOST_REQUIRE(good != nullptr);
+  BOOST_TEST(std::string(typeNameOf(good)) == "DeviceA");
+
+  err.clear();
+  auto *orphaned = catalog.resolveDevice(kVendorZero, kSharedProductCode, err);
+  BOOST_REQUIRE(orphaned != nullptr);
+  BOOST_TEST(std::string(typeNameOf(orphaned)) == "Orphan");
+
+  err.clear();
+  BOOST_TEST(catalog.resolveDevice(kVendorB, kSharedProductCode, err) == nullptr);
+  BOOST_TEST(!err.empty());
+
+  err.clear();
+  auto *moduleAtZero = catalog.resolveModule(kVendorZero, kSharedModuleIdent, err);
+  BOOST_REQUIRE(moduleAtZero != nullptr);
+  BOOST_TEST(std::string(typeNameOf(moduleAtZero)) == "OrphanMod");
+  BOOST_TEST(catalog.vendorForModule(kVendorZero, kSharedModuleIdent) == "MissingId");
+}
+
+// A module resolves only for the vendor id that its ESI file declares.
+BOOST_AUTO_TEST_CASE(ModuleLookupRequiresMatchingVendorId) {
+  TempDevicesDir dir;
+  writeFile(dir.mPath / "vendor_a.xml", deviceFixture(kVendorA, "VendorA", "DeviceA"));
+
+  EsiCatalog catalog(dir.mPath.string());
+  std::string err;
+
+  auto *moduleA = catalog.resolveModule(kVendorA, kSharedModuleIdent, err);
+  BOOST_REQUIRE(moduleA != nullptr);
+  BOOST_TEST(std::string(typeNameOf(moduleA)) == "DeviceAMod");
+
+  err.clear();
+  BOOST_TEST(catalog.resolveModule(kVendorB, kSharedModuleIdent, err) == nullptr);
+  BOOST_TEST(!err.empty());
+  BOOST_TEST(catalog.vendorForModule(kVendorB, kSharedModuleIdent).empty());
 }
 
 BOOST_AUTO_TEST_SUITE_END()
