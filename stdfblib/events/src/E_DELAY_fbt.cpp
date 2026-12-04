@@ -11,6 +11,7 @@
  *   Alois Zoitl, Gerhard Ebenhofer
  *     - initial API and implementation and/or initial documentation
  *   Alois Zoitl  - Reworked to new timer handler interface
+ *   Malte Grave  - Ignore an expiry after a processed STOP
  *******************************************************************************/
 #include "forte/iec61499/events/E_DELAY_fbt.h"
 
@@ -28,8 +29,11 @@ namespace forte::iec61499::events {
   void FORTE_E_DELAY::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
     switch (paEIID) {
       case cgExternalEventID:
-        sendOutputEvent(csmEOID, paECET);
-        mActive = false;
+        // A STOP processed after the timer had already expired cancelled the delay, but cannot remove the queued expiry
+        if (mActive) {
+          mActive = false;
+          sendOutputEvent(csmEOID, paECET);
+        }
         break;
       case csmEventSTARTID:
         if (!mActive) {
