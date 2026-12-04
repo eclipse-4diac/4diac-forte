@@ -12,7 +12,8 @@
  *
  * Contributors:
  *   Tim Grocki - unit tests for VendorId-keyed ESI catalog
- *   Moritz Pflaum - tests for missing Vendor Id and vendor-scoped module lookup
+ *   Moritz Pflaum - tests for missing Vendor Id, vendor-scoped module lookup,
+ *                   and fail-closed same-vendor duplicates
  *******************************************************************************/
 #include <boost/test/unit_test.hpp>
 
@@ -172,7 +173,7 @@ BOOST_AUTO_TEST_CASE(DifferentVendorsSameProductCodeBothResolve) {
   BOOST_TEST(catalog.moduleDuplicateCount() == 0u);
 }
 
-BOOST_AUTO_TEST_CASE(SameVendorDuplicateIsReportedAndKeepsFirst) {
+BOOST_AUTO_TEST_CASE(SameVendorDuplicateBlocksResolve) {
   TempDevicesDir dir;
   writeFile(dir.mPath / "a_first.xml", deviceFixture(kVendorA, "VendorA", "First"));
   writeFile(dir.mPath / "b_second.xml", deviceFixture(kVendorA, "VendorA", "Second"));
@@ -182,19 +183,19 @@ BOOST_AUTO_TEST_CASE(SameVendorDuplicateIsReportedAndKeepsFirst) {
   BOOST_TEST(catalog.moduleDuplicateCount() == 1u);
 
   std::string err;
-  auto *device = catalog.resolveDevice(kVendorA, kSharedProductCode, err);
-  BOOST_REQUIRE(device != nullptr);
-  // directory_iterator order is unspecified; the first indexed entry is kept.
-  const std::string deviceType = typeNameOf(device);
-  BOOST_TEST((deviceType == "First" || deviceType == "Second"));
+  BOOST_TEST(catalog.resolveDevice(kVendorA, kSharedProductCode, err) == nullptr);
+  BOOST_TEST(!err.empty());
+  BOOST_TEST(err.find("blocked") != std::string::npos);
+  BOOST_TEST(err.find("a_first.xml") != std::string::npos);
+  BOOST_TEST(err.find("b_second.xml") != std::string::npos);
 
   err.clear();
-  auto *module = catalog.resolveModule(kVendorA, kSharedModuleIdent, err);
-  BOOST_REQUIRE(module != nullptr);
-  const std::string moduleType = typeNameOf(module);
-  BOOST_TEST((moduleType == "FirstMod" || moduleType == "SecondMod"));
-  // Device and module come from the same first-indexed file.
-  BOOST_TEST((deviceType == "First") == (moduleType == "FirstMod"));
+  BOOST_TEST(catalog.resolveModule(kVendorA, kSharedModuleIdent, err) == nullptr);
+  BOOST_TEST(!err.empty());
+  BOOST_TEST(err.find("blocked") != std::string::npos);
+  BOOST_TEST(err.find("a_first.xml") != std::string::npos);
+  BOOST_TEST(err.find("b_second.xml") != std::string::npos);
+  BOOST_TEST(catalog.vendorForModule(kVendorA, kSharedModuleIdent).empty());
 }
 
 // Several revisions of one device in one ESI file share the key; they are no duplicate.
