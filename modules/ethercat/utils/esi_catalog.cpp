@@ -10,6 +10,7 @@
  * Contributors:
  *   Zijun Tang - initial API and implementation
  *   Tim Grocki - key ESI catalog by VendorId with ProductCode / ModuleIdent
+ *   Moritz Pflaum - fail closed on same-vendor ESI duplicates
  *******************************************************************************/
 
 #include "esi_catalog.h"
@@ -50,6 +51,16 @@ namespace forte::eclipse4diac::io::ethercat {
       *lastSlash = '\0';
       return std::string(exePath) + "/devices/";
     }
+
+    std::string duplicateKeyErr(const char *paKind,
+                                uint32_t paVendorId,
+                                const char *paCodeName,
+                                uint32_t paCode,
+                                const std::string &paFirstPath,
+                                const std::string &paSecondPath) {
+      return std::string("ESI ") + paKind + " key blocked (same-vendor duplicate): VendorId " + toHex(paVendorId) +
+             " " + paCodeName + " " + toHex(paCode) + " in " + paFirstPath + " and " + paSecondPath;
+    }
   } // namespace
 
   EsiCatalog::EsiCatalog() {
@@ -62,6 +73,29 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   EsiCatalog::~EsiCatalog() = default;
+
+  void EsiCatalog::blockDeviceKey(const CatalogKey &paKey,
+                                  const std::string &paFirstPath,
+                                  const std::string &paSecondPath) {
+    // Copy paths first: callers may pass references into mDeviceKeyToPath.
+    const std::string firstPath = paFirstPath;
+    const std::string secondPath = paSecondPath;
+    mDeviceKeyToPath.erase(paKey);
+    mDeviceElements.erase(paKey);
+    mDeviceDuplicatePaths[paKey] = {firstPath, secondPath};
+  }
+
+  void EsiCatalog::blockModuleKey(const CatalogKey &paKey,
+                                  const std::string &paFirstPath,
+                                  const std::string &paSecondPath) {
+    // Copy paths first: callers may pass references into mModuleKeyToPath.
+    const std::string firstPath = paFirstPath;
+    const std::string secondPath = paSecondPath;
+    mModuleKeyToPath.erase(paKey);
+    mModuleVendorMap.erase(paKey);
+    mModuleElements.erase(paKey);
+    mModuleDuplicatePaths[paKey] = {firstPath, secondPath};
+  }
 
   void EsiCatalog::buildIndex() {
     if (mDevicesFolder.empty() || !std::filesystem::exists(mDevicesFolder)) {
@@ -130,11 +164,18 @@ namespace forte::eclipse4diac::io::ethercat {
             if (!seenDeviceKeys.insert(key).second) {
               continue;
             }
-            if (auto existing = mDeviceKeyToPath.find(key); existing != mDeviceKeyToPath.end()) {
+            if (auto blocked = mDeviceDuplicatePaths.find(key); blocked != mDeviceDuplicatePaths.end()) {
+              ++mDeviceDuplicateCount;
+              const auto &paths = blocked->second;
+              DEVLOG_ERROR("ethercat[EsiCatalog]: duplicate device VendorId=0x%08X ProductCode=0x%08X in %s "
+                           "(key already blocked; earlier files %s and %s)\n",
+                           key.first, key.second, paFilePath.c_str(), paths.first.c_str(), paths.second.c_str());
+            } else if (auto existing = mDeviceKeyToPath.find(key); existing != mDeviceKeyToPath.end()) {
               ++mDeviceDuplicateCount;
               DEVLOG_ERROR("ethercat[EsiCatalog]: duplicate device VendorId=0x%08X ProductCode=0x%08X in %s "
                            "(already indexed from %s)\n",
                            key.first, key.second, paFilePath.c_str(), existing->second.c_str());
+              blockDeviceKey(key, existing->second, paFilePath);
             } else {
               mDeviceKeyToPath[key] = paFilePath;
             }
@@ -153,11 +194,18 @@ namespace forte::eclipse4diac::io::ethercat {
             if (!seenModuleKeys.insert(key).second) {
               continue;
             }
-            if (auto existing = mModuleKeyToPath.find(key); existing != mModuleKeyToPath.end()) {
+            if (auto blocked = mModuleDuplicatePaths.find(key); blocked != mModuleDuplicatePaths.end()) {
+              ++mModuleDuplicateCount;
+              const auto &paths = blocked->second;
+              DEVLOG_ERROR("ethercat[EsiCatalog]: duplicate module VendorId=0x%08X ModuleIdent=0x%08X in %s "
+                           "(key already blocked; earlier files %s and %s)\n",
+                           key.first, key.second, paFilePath.c_str(), paths.first.c_str(), paths.second.c_str());
+            } else if (auto existing = mModuleKeyToPath.find(key); existing != mModuleKeyToPath.end()) {
               ++mModuleDuplicateCount;
               DEVLOG_ERROR("ethercat[EsiCatalog]: duplicate module VendorId=0x%08X ModuleIdent=0x%08X in %s "
                            "(already indexed from %s)\n",
                            key.first, key.second, paFilePath.c_str(), existing->second.c_str());
+              blockModuleKey(key, existing->second, paFilePath);
             } else {
               mModuleKeyToPath[key] = paFilePath;
               mModuleVendorMap[key] = vendorName;
@@ -241,6 +289,12 @@ namespace forte::eclipse4diac::io::ethercat {
 
   TiXmlElement *EsiCatalog::resolveDevice(uint32_t paVendorId, uint32_t paProductCode, std::string &paErrMsg) {
     const CatalogKey key{paVendorId, paProductCode};
+    if (auto blocked = mDeviceDuplicatePaths.find(key); blocked != mDeviceDuplicatePaths.end()) {
+      paErrMsg = duplicateKeyErr("device", paVendorId, "ProductCode", paProductCode, blocked->second.first,
+                                 blocked->second.second);
+      DEVLOG_ERROR("ethercat[EsiCatalog]: %s\n", paErrMsg.c_str());
+      return nullptr;
+    }
     if (auto cached = mDeviceElements.find(key); cached != mDeviceElements.end()) {
       return cached->second;
     }
@@ -268,6 +322,12 @@ namespace forte::eclipse4diac::io::ethercat {
 
   TiXmlElement *EsiCatalog::resolveModule(uint32_t paVendorId, uint32_t paModuleIdent, std::string &paErrMsg) {
     const CatalogKey key{paVendorId, paModuleIdent};
+    if (auto blocked = mModuleDuplicatePaths.find(key); blocked != mModuleDuplicatePaths.end()) {
+      paErrMsg = duplicateKeyErr("module", paVendorId, "ModuleIdent", paModuleIdent, blocked->second.first,
+                                 blocked->second.second);
+      DEVLOG_ERROR("ethercat[EsiCatalog]: %s\n", paErrMsg.c_str());
+      return nullptr;
+    }
     if (auto cached = mModuleElements.find(key); cached != mModuleElements.end()) {
       return cached->second;
     }

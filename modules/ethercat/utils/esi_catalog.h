@@ -63,10 +63,15 @@ namespace forte::eclipse4diac::io::ethercat {
                                 TiXmlElement *&paModuleElement,
                                 std::string &paErrMsg);
 
+      void blockDeviceKey(const CatalogKey &paKey, const std::string &paFirstPath, const std::string &paSecondPath);
+      void blockModuleKey(const CatalogKey &paKey, const std::string &paFirstPath, const std::string &paSecondPath);
+
       std::string mDevicesFolder;
       std::map<CatalogKey, std::string> mDeviceKeyToPath;
       std::map<CatalogKey, std::string> mModuleKeyToPath;
       std::map<CatalogKey, std::string> mModuleVendorMap;
+      std::map<CatalogKey, std::pair<std::string, std::string>> mDeviceDuplicatePaths;
+      std::map<CatalogKey, std::pair<std::string, std::string>> mModuleDuplicatePaths;
       std::map<std::string, std::unique_ptr<TiXmlDocument>> mDocuments;
       std::map<CatalogKey, TiXmlElement *> mDeviceElements;
       std::map<CatalogKey, TiXmlElement *> mModuleElements;
