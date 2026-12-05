@@ -172,6 +172,15 @@ namespace forte::io {
 
       void onError(CEventChainExecutionThread *const paECET, bool paIsFatal = true);
 
+      /*! @brief Handles the pending notification of the device controller with #handleNotification
+       *
+       * Stores the result in the device controller if it still exists afterwards.
+       * Drops the notification if there is no device controller.
+       *
+       * @param paECET event chain execution thread for sending any events
+       */
+      void processControllerNotification(CEventChainExecutionThread *const paECET);
+
       /*! @brief Deinitializes the configuration fb
        *
        * It is usually called by the INIT- event and after an error.
