@@ -71,7 +71,16 @@ namespace forte::eclipse4diac::io::ethercat {
       void addSlaveHandle(size_t paDeviceIndex, std::unique_ptr<forte::io::IOHandle> paHandle) override;
       void dropSlaveHandles(size_t paDeviceIndex) override;
 
-      void enableECCycle(bool paEnableFlag);
+      //! Marks the startup of the bus as complete. From then on, enableECCycle(true) is accepted.
+      void setStartupComplete();
+
+      /*! Enables or disables the cyclic data exchange.
+       *
+       *  @param paEnableFlag true to start or resume the cycle, false to pause it.
+       *  @return false if enabling was refused because the startup is not complete yet (see setStartupComplete());
+       *          disabling is always accepted.
+       */
+      bool enableECCycle(bool paEnableFlag);
       bool isShuttingDown() const {
         return mIsShuttingDown;
       }
@@ -114,6 +123,7 @@ namespace forte::eclipse4diac::io::ethercat {
       bool mLoopPreparedFlag;
       bool mEnableFlag;
       bool mIsShuttingDown;
+      bool mStartupComplete;
 
       std::unique_ptr<EsiCatalog> mEsiCatalog;
       std::unique_ptr<EsiIoConfigurator> mEsiIoConfigurator;
