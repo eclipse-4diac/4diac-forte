@@ -31,13 +31,9 @@ namespace forte::eclipse4diac::io::ethercat {
       EsiCatalog(const EsiCatalog &) = delete;
       EsiCatalog &operator=(const EsiCatalog &) = delete;
 
-      bool validateDevice(uint32_t paProductCode, std::string &paErrMsg);
-      bool validateModule(uint32_t paModuleIdent, std::string &paErrMsg);
-
       TiXmlElement *resolveDevice(uint32_t paProductCode, std::string &paErrMsg);
       TiXmlElement *resolveModule(uint32_t paModuleIdent, std::string &paErrMsg);
 
-      const std::string &vendorForDevice(uint32_t paProductCode) const;
       const std::string &vendorForModule(uint32_t paModuleIdent) const;
 
     private:
@@ -56,7 +52,6 @@ namespace forte::eclipse4diac::io::ethercat {
       std::string mDevicesFolder;
       std::map<uint32_t, std::string> mDeviceKeyToPath;
       std::map<uint32_t, std::string> mModuleKeyToPath;
-      std::map<uint32_t, std::string> mDeviceVendorMap;
       std::map<uint32_t, std::string> mModuleVendorMap;
       std::map<std::string, std::unique_ptr<TiXmlDocument>> mDocuments;
       std::map<uint32_t, TiXmlElement *> mDeviceElements;
