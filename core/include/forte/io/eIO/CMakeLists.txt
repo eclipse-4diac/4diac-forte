@@ -18,7 +18,6 @@ target_sources(forte-core PUBLIC
         CeBuffer.h
         CeConfig.h
         CeSpec.h
-        CMakeLists.txt
         eConfigFB.h
         eGenAdapter_adp.h
         einputfb.h

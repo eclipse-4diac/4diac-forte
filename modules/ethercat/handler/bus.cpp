@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - replace an invalid UpdateInterval, limit it to 1 s
  *******************************************************************************/
 
 // #include <sched.h>
@@ -30,6 +31,9 @@ namespace forte::eclipse4diac::io::ethercat {
     const char *const scmECRegisterPdoEntryFailed = "Controller register PDO entries failed.";
     const char *const scmECControllerActivateFailed = "Controller activate failed.";
     const char *const scmECGetDomainProcessDataFailed = "Controller get domain process data failed.";
+
+    constexpr std::int64_t cDefaultUpdateIntervalUs = 1000;
+    constexpr std::int64_t cMaxUpdateIntervalUs = 1000000;
 
   } // namespace
 
@@ -53,6 +57,15 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     this->mConfig = *static_cast<Config *>(paConfig);
+    if (mConfig.mUpdateInterval <= 0) {
+      DEVLOG_WARNING("ethercat[BusHandler]: UpdateInterval %lld us is invalid, using %lld us.\n",
+                     static_cast<long long>(mConfig.mUpdateInterval), static_cast<long long>(cDefaultUpdateIntervalUs));
+      mConfig.mUpdateInterval = cDefaultUpdateIntervalUs;
+    } else if (mConfig.mUpdateInterval > cMaxUpdateIntervalUs) {
+      DEVLOG_WARNING("ethercat[BusHandler]: UpdateInterval %lld us is too large, using %lld us.\n",
+                     static_cast<long long>(mConfig.mUpdateInterval), static_cast<long long>(cMaxUpdateIntervalUs));
+      mConfig.mUpdateInterval = cMaxUpdateIntervalUs;
+    }
   }
 
   void ECBusHandler::addDevice(ECBusDeviceHandler *device) {

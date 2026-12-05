@@ -17,6 +17,7 @@
  *         for primitive types
  *    Martin Jobst - add CTF tracing integration
  *    Fabio Gandolfi - send also subapps on requested resources
+ *    Thomas Oellinger - join the resource thread on deinitialize
  *******************************************************************************/
 #include "forte/resource.h"
 #include "resource_internal.h"
@@ -313,6 +314,16 @@ namespace forte {
   }
 
   CResource::~CResource() = default;
+
+  void CResource::deinitialize() {
+    if (mResourceEventExecution != nullptr) {
+      // A stop does not wait for the thread: E_RESTART, for example, releases the stopping thread from within the
+      // STOP event, while the resource's thread is still delivering that event. End the thread before the FBs go.
+      mResourceEventExecution->changeExecutionState(EMGMCommandType::Stop);
+      mResourceEventExecution->joinEventChainExecutionThread();
+    }
+    CFunctionBlock::deinitialize();
+  }
 
   EMGMResponse CResource::executeMGMCommand(SManagementCMD &paCommand) {
     EMGMResponse retVal = EMGMResponse::InvalidDst;

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - lock mUpdateMutex around process-image access
  *******************************************************************************/
 
 #include "handle.h"
@@ -18,6 +19,7 @@
 #include "forte/datatypes/forte_dword.h"
 #include "forte/datatypes/forte_lword.h"
 #include "forte/io/mapper/io_mapper.h"
+#include "forte/util/criticalregion.h"
 
 namespace forte::eclipse4diac::io::ethercat {
   ECDeviceHandle::ECDeviceHandle(forte::io::IODeviceController &paController,
@@ -54,6 +56,7 @@ namespace forte::eclipse4diac::io::ethercat {
   ECDeviceHandle::~ECDeviceHandle() = default;
 
   void ECDeviceHandle::syncDomainData(uint8_t *paECDomainData) {
+    util::CCriticalRegion lock(mUpdateMutex);
     uint8_t *ecDomainData = paECDomainData + mECDomainDataOffset;
     if (isInput()) {
       memcpy(mBuffer.data() + mOffset, ecDomainData, mByteLength);
@@ -63,6 +66,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECDeviceHandle::set(const CIEC_ANY &paValue) {
+    util::CCriticalRegion lock(mUpdateMutex);
     switch (mType) {
       case CIEC_ANY::EDataTypeID::e_BYTE: {
         uint8_t value = static_cast<const CIEC_BYTE &>(paValue);
@@ -88,6 +92,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECDeviceHandle::get(CIEC_ANY &paValue) {
+    util::CCriticalRegion lock(mUpdateMutex);
     switch (mType) {
       case CIEC_ANY::EDataTypeID::e_BYTE: static_cast<CIEC_BYTE &>(paValue) = getByteValue(mBuffer); break;
       case CIEC_ANY::EDataTypeID::e_WORD: static_cast<CIEC_WORD &>(paValue) = getWordValue(mBuffer); break;
@@ -98,6 +103,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   bool ECDeviceHandle::equal(std::span<const unsigned char> paOldBuffer) {
+    util::CCriticalRegion lock(mUpdateMutex);
     bool result = false;
 
     switch (mType) {

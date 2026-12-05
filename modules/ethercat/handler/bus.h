@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,10 +9,12 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - signed UpdateInterval
  *******************************************************************************/
 
 #pragma once
 
+#include <cstdint>
 #include <memory>
 #include <string>
 #include <ecrt.h>
@@ -33,7 +35,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
       struct Config : IODeviceController::Config {
         unsigned int mECControllerId;
-        unsigned int mUpdateInterval;
+        std::int64_t mUpdateInterval; //!< in microseconds
       };
 
       class HandleDescriptor : public IODeviceMultiController::HandleDescriptor {
