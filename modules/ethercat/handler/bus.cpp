@@ -96,6 +96,11 @@ namespace forte::eclipse4diac::io::ethercat {
       return nullptr;
     }
     if (paDevice->mDeviceType == ECBusDeviceHandler::DeviceType::ECModule) {
+      // Module indices are (coupler index + 1) * 100 + n
+      if (paDevice->mDeviceIndex < 100) {
+        DEVLOG_ERROR("ethercat[BusHandler]: ECModule index %zu < 100; cannot derive parent.\n", paDevice->mDeviceIndex);
+        return nullptr;
+      }
       return static_cast<ECDeviceHandler *>(getDevice(paDevice->mDeviceIndex / 100 - 1));
     }
     return static_cast<ECDeviceHandler *>(paDevice);
