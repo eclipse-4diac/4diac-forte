@@ -1,6 +1,6 @@
 #############################################################################
-# Copyright (c) 2010, 2025 ACIN, Johannes Kepler University Linz
-#                          Martin Erich Jobst
+# Copyright (c) 2010 ACIN, Johannes Kepler University Linz
+#                    Martin Erich Jobst
 #
 # This program and the accompanying materials are made available under the
 # terms of the Eclipse Public License 2.0 which is available at
@@ -39,8 +39,7 @@ target_sources(forte-system PRIVATE
         $<$<BOOL:${FORTE_ENABLE_OPCUA_DEV}>:${CMAKE_CURRENT_SOURCE_DIR}/OPCUA_MGR.cpp>
         $<$<BOOL:${FORTE_FAKE_TIME}>:${CMAKE_CURRENT_SOURCE_DIR}/FakeTimeDev.h>
         $<$<BOOL:${FORTE_FAKE_TIME}>:${CMAKE_CURRENT_SOURCE_DIR}/FakeTimeDev.cpp>
-        $<$<BOOL:${FORTE_SUPPORT_BOOT_FILE}>:${CMAKE_CURRENT_SOURCE_DIR}/ForteBootFileLoader.h>
-        $<$<BOOL:${FORTE_SUPPORT_BOOT_FILE}>:${CMAKE_CURRENT_SOURCE_DIR}/ForteBootFileLoader.cpp>
+        $<IF:$<BOOL:${FORTE_SUPPORT_BOOT_FILE}>,${CMAKE_CURRENT_SOURCE_DIR}/ForteBootFileLoader.cpp,${CMAKE_CURRENT_SOURCE_DIR}/ForteBootFileLoaderNull.cpp>
         ${CMAKE_CURRENT_BINARY_DIR}/ForteBootFileLoader_config.h
 )
 

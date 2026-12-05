@@ -22,9 +22,7 @@
 
 #include "DEV_MGR.h"
 #include "CommandParser.h"
-#include "ForteBootFileLoader_config.h"
 #include "forte/device.h"
-#include "ForteBootFileLoader.h"
 
 using namespace forte::literals;
 
@@ -54,21 +52,6 @@ namespace forte::iec61499::system {
 
   void DEV_MGR::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
     if (scmEventINITID == paEIID) {
-      if constexpr (cgSupportBootFile) {
-        if ((true == QI()) && (false == QO())) {
-          // this is the first time init is called try to load a boot file
-          ForteBootFileLoader loader([this](std::string_view paDest, std::string_view paCommand) -> bool {
-            return this->executeCommand(paDest, paCommand);
-          });
-          if (loader.needsExit()) {
-            getDevice()->changeExecutionState(EMGMCommandType::Kill);
-            return;
-          }
-          if (loader.isOpen() && LOAD_RESULT_OK == loader.loadBootFile()) {
-            DEVLOG_INFO("Bootfile correctly loaded\n");
-          }
-        }
-      }
       CCommFB::executeEvent(paEIID, paECET); // initialize the underlying server FB
     } else {
       if (cgExternalEventID == paEIID && // we received a message on the network let the server correctly handle it
@@ -105,19 +88,6 @@ namespace forte::iec61499::system {
   }
 
   DEV_MGR::~DEV_MGR() = default;
-
-  bool DEV_MGR::executeCommand(std::string_view paDest, std::string_view paCommand) {
-    EMGMResponse eResp = CommandParser(mCommand).parseMGMCommand(paDest, paCommand);
-
-    if (eResp == EMGMResponse::Ready) {
-      eResp = mDevice.executeMGMCommand(mCommand);
-    }
-
-    if (eResp != EMGMResponse::Ready) {
-      DEVLOG_ERROR("Boot file error. DEV_MGR says error is %s\n", forte::mgm_cmd::getResponseText(eResp).data());
-    }
-    return (eResp == EMGMResponse::Ready);
-  }
 
   void DEV_MGR::createGenInputData() {
     size_t numGenDIs = getFBInterfaceSpec().getNumDIs() - 2;
