@@ -1,6 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2010-2013 TU Wien ACIN, Profactor GmbH, nxtControl GmbH
- *               2023 Martin Erich Jobst, MSR Software GmbH
+ * Copyright (c) 2010 TU Wien ACIN, Profactor GmbH, nxtControl GmbH,
+ *               Martin Erich Jobst, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at

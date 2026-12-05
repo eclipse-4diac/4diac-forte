@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2011, 2025 ACIN, fortiss, nxtControl and Profactor,
+ * Copyright (c) 2011 ACIN, fortiss, nxtControl and Profactor,
  *                          Johannes Kepler University, Martin Erich Jobst,
  *                          Primetals Technologies Austria GmbH, MSR Software GmbH
  *
