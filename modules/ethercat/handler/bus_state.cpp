@@ -35,6 +35,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
     switch (paState) {
       case EState::Operational: return {ECode::Ok, "OK"};
+      case EState::LinkLost: return {ECode::LinkLost, formatError(ECode::LinkLost, "Bus link lost.")};
       case EState::NotOperational:
         return {ECode::WorkingCounterIncomplete,
                 formatError(ECode::WorkingCounterIncomplete, "Working counter incomplete.")};
@@ -42,6 +43,13 @@ namespace forte::eclipse4diac::io::ethercat {
         // Starting, or Disabled while the bus thread has not seen the enable yet.
         return {ECode::Starting, "Bus starting."};
     }
+  }
+
+  ECBusState::EState ECBusState::getCycleState(const bool paLinkUp, const bool paWorkingCounterComplete) {
+    if (!paLinkUp) {
+      return EState::LinkLost;
+    }
+    return paWorkingCounterComplete ? EState::Operational : EState::NotOperational;
   }
 
   void ECBusState::setState(const EState paState) {

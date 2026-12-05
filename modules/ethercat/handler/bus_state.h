@@ -41,6 +41,8 @@ namespace forte::eclipse4diac::io::ethercat {
         NotOperational,
         //! The bus cycle runs and all devices exchange process data.
         Operational,
+        //! The bus cycle runs but the master has no link on its network interface (e.g. cable pulled).
+        LinkLost,
         //! The bus thread ended after a runtime error, which the ECController reports on QO and STATUS. The bus does
         //! not run until the controller is initialised again.
         Stopped
@@ -48,12 +50,13 @@ namespace forte::eclipse4diac::io::ethercat {
 
       /*! @brief Values of the BUSSTATE output of the ECController.
        *
-       * The values are part of the FB interface: a code keeps its meaning, new codes are added. Codes 1, 2, 3 and 5
-       * are reserved for faults that are not detected yet (link lost, no device responds, device not in OP, not
-       * all configured devices respond).
+       * The values are part of the FB interface: a code keeps its meaning, new codes are added. Codes 2, 3 and 5
+       * are reserved for faults that are not detected yet (no device responds, device not in OP, not all configured
+       * devices respond).
        */
       enum class ECode : std::uint16_t {
         Ok = 0,
+        LinkLost = 1,
         WorkingCounterIncomplete = 4,
         SetupFailed = 6,
         Disabled = 7,
@@ -74,6 +77,15 @@ namespace forte::eclipse4diac::io::ethercat {
        *         otherwise "Error <code>: <text>"
        */
       static SBusStatus getBusStatus(bool paEnabled, EState paState);
+
+      /*! @brief State of a running bus cycle.
+       *
+       * A lost link wins over the working counter, which is incomplete as well then.
+       *
+       * @param paLinkUp true if the master has a link on its network interface
+       * @param paWorkingCounterComplete true if all devices exchanged the process data in this cycle
+       */
+      static EState getCycleState(bool paLinkUp, bool paWorkingCounterComplete);
 
       EState getState() const {
         return mState.load();

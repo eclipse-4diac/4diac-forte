@@ -58,6 +58,8 @@ namespace forte::eclipse4diac::io::ethercat {
       mInitializedFlag(false),
       mLoopPreparedFlag(false),
       mEnableFlag(false),
+      mLinkUp(true),
+      mLinkReadFailed(false),
       mIsShuttingDown(false),
       mEsiCatalog(std::make_unique<EsiCatalog>()),
       mEsiIoConfigurator(std::make_unique<EsiIoConfigurator>(*mEsiCatalog)) {
@@ -395,8 +397,12 @@ namespace forte::eclipse4diac::io::ethercat {
 
       ec_domain_state_t domainState;
       ecrt_domain_state(mECDomain, &domainState);
-      mBusState.setState(domainState.wc_state == EC_WC_COMPLETE ? ECBusState::EState::Operational
-                                                                : ECBusState::EState::NotOperational);
+      const bool workingCounterComplete = (domainState.wc_state == EC_WC_COMPLETE);
+      // A complete working counter needs a link, so the link is read only when something is wrong.
+      if (!workingCounterComplete || !mLinkUp) {
+        checkLink();
+      }
+      mBusState.setState(ECBusState::getCycleState(mLinkUp, workingCounterComplete));
       tryNotifyBusStateChange();
 
       for (ECBusDeviceHandler *handler : mDevices) {
@@ -430,6 +436,29 @@ namespace forte::eclipse4diac::io::ethercat {
       notifyConfigFB(NotificationType::Custom);
     }
     return true;
+  }
+
+  void ECBusHandler::checkLink() {
+    ec_master_state_t masterState;
+    if (ecrt_master_state(mECController, &masterState) != 0) {
+      // Keep the last link state; log the failure once until a read works again.
+      if (!mLinkReadFailed) {
+        mLinkReadFailed = true;
+        DEVLOG_ERROR("ethercat[BusHandler]: Reading the master state failed (Controller ID: %u).\n",
+                     mConfig.mECControllerId);
+      }
+      return;
+    }
+    mLinkReadFailed = false;
+    const bool linkUp = (masterState.link_up != 0);
+    if (linkUp != mLinkUp) {
+      mLinkUp = linkUp;
+      if (linkUp) {
+        DEVLOG_INFO("ethercat[BusHandler]: Link up (Controller ID: %u).\n", mConfig.mECControllerId);
+      } else {
+        DEVLOG_ERROR("ethercat[BusHandler]: Link lost (Controller ID: %u).\n", mConfig.mECControllerId);
+      }
+    }
   }
 
   void ECBusHandler::enableECCycle(bool paEnableFlag) {
