@@ -111,6 +111,13 @@ namespace forte::eclipse4diac::io::ethercat {
        */
       bool tryNotifyBusStateChange();
 
+      /*! @brief Reads the link state of the master into mLinkUp.
+       *
+       * Called only in a running bus cycle: once the master is activated, its link state is updated only while
+       * frames are sent and received.
+       */
+      void checkLink();
+
       // Config
       struct  Config mConfig;
       
@@ -132,6 +139,10 @@ namespace forte::eclipse4diac::io::ethercat {
       bool mInitializedFlag;
       bool mLoopPreparedFlag;
       std::atomic<bool> mEnableFlag;
+      //! Link state of the master from the last successful read.
+      bool mLinkUp;
+      //! True after a failed read of the link state, so the failure is logged only once.
+      bool mLinkReadFailed;
       bool mIsShuttingDown;
 
       ECBusState mBusState;

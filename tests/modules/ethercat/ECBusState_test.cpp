@@ -78,6 +78,37 @@ namespace forte::eclipse4diac::io::ethercat {
                    "Error 4: Working counter incomplete.");
   }
 
+  BOOST_AUTO_TEST_CASE(linkLostIsLinkError) {
+    checkBusStatus(true, EState::LinkLost, ECode::LinkLost, "Error 1: Bus link lost.");
+  }
+
+  BOOST_AUTO_TEST_CASE(disabledWinsOverLinkLost) {
+    // While the cycle is off the link state of the master is not updated.
+    checkBusStatus(false, EState::LinkLost, ECode::Disabled, "Bus cycle disabled.");
+  }
+
+  BOOST_AUTO_TEST_CASE(cycleStateFollowsTheWorkingCounterWithLink) {
+    BOOST_TEST((ECBusState::getCycleState(true, true) == EState::Operational));
+    BOOST_TEST((ECBusState::getCycleState(true, false) == EState::NotOperational));
+  }
+
+  BOOST_AUTO_TEST_CASE(cycleStateIsLinkLostWithoutLink) {
+    // A lost link wins over the working counter.
+    BOOST_TEST((ECBusState::getCycleState(false, false) == EState::LinkLost));
+    BOOST_TEST((ECBusState::getCycleState(false, true) == EState::LinkLost));
+  }
+
+  BOOST_AUTO_TEST_CASE(linkBackIsAChange) {
+    ECBusState busState;
+    busState.setState(ECBusState::getCycleState(true, true));
+    BOOST_TEST(busState.takeChange());
+    busState.setState(ECBusState::getCycleState(false, false));
+    BOOST_TEST(busState.takeChange());
+    busState.setState(ECBusState::getCycleState(true, true));
+    BOOST_TEST(busState.takeChange());
+    BOOST_TEST((busState.getState() == EState::Operational));
+  }
+
   BOOST_AUTO_TEST_CASE(startingIsStarting) {
     checkBusStatus(true, EState::Starting, ECode::Starting, "Bus starting.");
   }
@@ -108,6 +139,7 @@ namespace forte::eclipse4diac::io::ethercat {
   BOOST_AUTO_TEST_CASE(codesMatchTheInterface) {
     // BUSSTATE values documented in the ECController type.
     BOOST_TEST(static_cast<unsigned int>(ECode::Ok) == 0U);
+    BOOST_TEST(static_cast<unsigned int>(ECode::LinkLost) == 1U);
     BOOST_TEST(static_cast<unsigned int>(ECode::WorkingCounterIncomplete) == 4U);
     BOOST_TEST(static_cast<unsigned int>(ECode::SetupFailed) == 6U);
     BOOST_TEST(static_cast<unsigned int>(ECode::Disabled) == 7U);
