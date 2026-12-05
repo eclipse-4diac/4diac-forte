@@ -16,3 +16,6 @@
 
 forte_test_add_sourcefile_cpp(ECController_tester.cpp)
 forte_test_add_sourcefile_cpp(drop_handles_test.cpp)
+forte_test_add_sourcefile_cpp(esi_catalog_vendor_key_test.cpp)
+
+forte_test_add_inc_directories(${CMAKE_SOURCE_DIR}/modules/ethercat/utils)
