@@ -37,10 +37,19 @@ namespace forte::io {
 
   void IOConfigFBController::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
     if (cgExternalEventID == paEIID) {
-      if (!(mController->mNotificationHandled =
-                handleNotification(mController->mNotificationType, mController->mNotificationAttachment, paECET))) {
-        DEVLOG_ERROR("[IOConfigFBController] Notification of type %d has not been handled.\n",
-                     static_cast<int>(mController->mNotificationType));
+      if (nullptr == mController) {
+        // a notification queued before stopped() deleted the controller
+        DEVLOG_WARNING("[IOConfigFBController] Notification for a stopped controller is dropped.\n");
+        return;
+      }
+      const IODeviceController::NotificationType type = mController->mNotificationType;
+      const bool handled = handleNotification(type, mController->mNotificationAttachment, paECET);
+      // handling an error can stop the controller
+      if (nullptr != mController) {
+        mController->mNotificationHandled = handled;
+      }
+      if (!handled) {
+        DEVLOG_ERROR("[IOConfigFBController] Notification of type %d has not been handled.\n", static_cast<int>(type));
       }
     } else if (scmEventINITID == paEIID) {
       if (true == QI()) {
