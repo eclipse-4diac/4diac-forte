@@ -98,7 +98,6 @@ namespace forte::eclipse4diac::io::ethercat {
           if (pc) {
             const uint32_t key = parseEcNumber(pc);
             mDeviceKeyToPath[key] = paFilePath;
-            mDeviceVendorMap[key] = vendorName;
           }
         }
       }
@@ -240,19 +239,6 @@ namespace forte::eclipse4diac::io::ethercat {
 
     mModuleElements[paModuleIdent] = moduleElement;
     return moduleElement;
-  }
-
-  bool EsiCatalog::validateDevice(uint32_t paProductCode, std::string &paErrMsg) {
-    return resolveDevice(paProductCode, paErrMsg) != nullptr;
-  }
-
-  bool EsiCatalog::validateModule(uint32_t paModuleIdent, std::string &paErrMsg) {
-    return resolveModule(paModuleIdent, paErrMsg) != nullptr;
-  }
-
-  const std::string &EsiCatalog::vendorForDevice(uint32_t paProductCode) const {
-    auto it = mDeviceVendorMap.find(paProductCode);
-    return it != mDeviceVendorMap.end() ? it->second : scmEmptyVendor;
   }
 
   const std::string &EsiCatalog::vendorForModule(uint32_t paModuleIdent) const {
