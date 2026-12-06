@@ -31,6 +31,25 @@ namespace forte::eclipse4diac::io::ethercat {
     const char *const scmECRegisterPdoEntryFailed = "Controller register PDO entries failed.";
     const char *const scmECControllerActivateFailed = "Controller activate failed.";
     const char *const scmECGetDomainProcessDataFailed = "Controller get domain process data failed.";
+    const char *const scmECEmptyDomain = "Domain empty: no device has PDO entries to register.";
+
+    /*! Counts the domain PDO entry registrations of the given device handlers.
+     *  Skips ECModule handlers.
+     *  \param paDevices Device handlers of the controller.
+     *  \return Number of PDO entry registrations.
+     */
+    size_t countDomainPdoEntryRegs(const std::vector<ECBusDeviceHandler *> &paDevices) {
+      size_t count = 0;
+      for (ECBusDeviceHandler *handler : paDevices) {
+        if (handler->mDeviceType == ECBusDeviceHandler::DeviceType::ECModule) {
+          continue;
+        }
+        ECDeviceModel &deviceModel = static_cast<ECDeviceHandler *>(handler)->mECDeviceModel;
+        util::CCriticalRegion modelRegion(deviceModel.mMutex);
+        count += deviceModel.mEntryRegList.size();
+      }
+      return count;
+    }
 
     constexpr std::int64_t cDefaultUpdateIntervalUs = 1000;
     constexpr std::int64_t cMaxUpdateIntervalUs = 1000000;
@@ -222,6 +241,12 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECBusHandler::prepareLoop() {
     mLoopPreparedFlag = false;
+
+    // Fail before activate when nothing would be registered into the domain.
+    if (countDomainPdoEntryRegs(mDevices) == 0) {
+      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECEmptyDomain, mConfig.mECControllerId);
+      return;
+    }
 
     for (size_t i = 0; i < mDevices.size(); ++i) {
       ECBusDeviceHandler *handler = mDevices[i];
