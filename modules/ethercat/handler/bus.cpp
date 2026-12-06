@@ -26,11 +26,6 @@ namespace forte::eclipse4diac::io::ethercat {
   namespace {
     const char *const scmECControllerRequestFailed = "Request controller failed.";
     const char *const scmECCreateDomainFailed = "Controller create domain failed.";
-    const char *const scmECConfigDeviceFailed = "Controller config device failed.";
-    const char *const scmECConfigDevicePdoFailed = "Controller config device PDOs failed.";
-    const char *const scmECRegisterPdoEntryFailed = "Controller register PDO entries failed.";
-    const char *const scmECControllerActivateFailed = "Controller activate failed.";
-    const char *const scmECGetDomainProcessDataFailed = "Controller get domain process data failed.";
 
     constexpr std::int64_t cDefaultUpdateIntervalUs = 1000;
     constexpr std::int64_t cMaxUpdateIntervalUs = 1000000;
@@ -236,7 +231,7 @@ namespace forte::eclipse4diac::io::ethercat {
                                                        deviceModel.mVendorId, deviceModel.mProductCode);
 
       if (sc == nullptr) {
-        DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n", scmECConfigDeviceFailed,
+        DEVLOG_ERROR("ethercat[BusHandler]: Controller config device failed.(Controller ID: %u),Device position:%u.\n",
                      mConfig.mECControllerId, deviceModel.mPosition);
         return;
       }
@@ -248,8 +243,9 @@ namespace forte::eclipse4diac::io::ethercat {
         if (deviceModel.mSyncList.size() > 0) {
           ec_sync_info_t *syncInfo = deviceModel.getSyncs();
           if (ecrt_slave_config_pdos(sc, EC_END, syncInfo)) {
-            DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u.\n",
-                         scmECConfigDevicePdoFailed, mConfig.mECControllerId, deviceModel.mPosition);
+            DEVLOG_ERROR(
+                "ethercat[BusHandler]: Controller config device PDOs failed.(Controller ID: %u),Device position:%u.\n",
+                mConfig.mECControllerId, deviceModel.mPosition);
             return;
           }
         }
@@ -259,9 +255,10 @@ namespace forte::eclipse4diac::io::ethercat {
           const int offset = ecrt_slave_config_reg_pdo_entry_pos(sc, entryReg.mSyncIndex, entryReg.mPdoPos,
                                                                  entryReg.mEntryPos, mECDomain, &entryReg.mBitPosition);
           if (offset < 0) {
-            DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u),Device position:%u, PDO entry 0x%04X:%02X.\n",
-                         scmECRegisterPdoEntryFailed, mConfig.mECControllerId, deviceModel.mPosition,
-                         static_cast<unsigned int>(entryReg.mIndex), static_cast<unsigned int>(entryReg.mSubIndex));
+            DEVLOG_ERROR("ethercat[BusHandler]: Controller register PDO entries failed.(Controller ID: %u),"
+                         "Device position:%u, PDO entry 0x%04X:%02X.\n",
+                         mConfig.mECControllerId, deviceModel.mPosition, static_cast<unsigned int>(entryReg.mIndex),
+                         static_cast<unsigned int>(entryReg.mSubIndex));
             return;
           }
           entryReg.mDomainOffset = static_cast<unsigned int>(offset);
@@ -278,14 +275,13 @@ namespace forte::eclipse4diac::io::ethercat {
 
     const int activateRet = ecrt_master_activate(mECController);
     if (activateRet) {
-      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerActivateFailed,
-                   mConfig.mECControllerId);
+      DEVLOG_ERROR("ethercat[BusHandler]: Controller activate failed.(Controller ID: %u).\n", mConfig.mECControllerId);
       return;
     }
 
     mECDomainPd = ecrt_domain_data(mECDomain);
     if (mECDomainPd == nullptr) {
-      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECGetDomainProcessDataFailed,
+      DEVLOG_ERROR("ethercat[BusHandler]: Controller get domain process data failed.(Controller ID: %u).\n",
                    mConfig.mECControllerId);
       return;
     }
