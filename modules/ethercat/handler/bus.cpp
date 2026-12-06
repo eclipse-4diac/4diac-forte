@@ -46,6 +46,7 @@ namespace forte::eclipse4diac::io::ethercat {
       mLoopPreparedFlag(false),
       mEnableFlag(false),
       mIsShuttingDown(false),
+      mStartupComplete(false),
       mEsiCatalog(std::make_unique<EsiCatalog>()),
       mEsiIoConfigurator(std::make_unique<EsiIoConfigurator>(*mEsiCatalog)) {
   }
@@ -373,7 +374,15 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void ECBusHandler::enableECCycle(bool paEnableFlag) {
+  void ECBusHandler::setStartupComplete() {
+    mStartupComplete = true;
+  }
+
+  bool ECBusHandler::enableECCycle(bool paEnableFlag) {
+    if (paEnableFlag && !mStartupComplete) {
+      // prepareLoop() runs only once, so starting now would configure the bus without the missing devices.
+      return false;
+    }
     mEnableFlag = paEnableFlag;
 
     if (paEnableFlag && mLoopPreparedFlag) {
@@ -385,6 +394,7 @@ namespace forte::eclipse4diac::io::ethercat {
       }
       DEVLOG_INFO("[ECBusHandler]: EtherCAT cycle resumed.\n");
     }
+    return true;
   }
 
   EsiCatalog &ECBusHandler::esiCatalog() {
