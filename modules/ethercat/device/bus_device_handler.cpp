@@ -96,7 +96,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void ECBusDeviceHandler::dropHandles() {
     util::CCriticalRegion criticalRegion(mHandleMutex);
-    forte::io::IOMapper &mapper = forte::io::IOMapper::getInstance();
+    forte::io::IOMapper &mapper = mBus->getIOMapper();
 
     // During shutdown the parent device and its model may already be destroyed.
     if (!mBus.isShuttingDown()) {
