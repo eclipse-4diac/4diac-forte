@@ -91,6 +91,10 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void FORTE_ECController::writeOutputData(const TEventID paEIID) {
+    // Not generated: every output event carries the current bus status. IND carries the status that triggered it.
+    if (paEIID != scmEventIND) {
+      setBusStatusOutputs(readBusStatus());
+    }
     switch(paEIID) {
       case scmEventIND:
       case scmEventCNF:
@@ -187,7 +191,12 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void FORTE_ECController::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
-    if (paEIID == scmEventREQID) {
+    if (paEIID == scmEventINITID && !var_QI) {
+      // The controller is deleted only after the devices have stopped; the bus cycle stops at once.
+      if (auto *bus = static_cast<ECBusHandler *>(getDeviceController()); bus != nullptr) {
+        bus->enableECCycle(false);
+      }
+    } else if (paEIID == scmEventREQID) {
       // Align with legacy EtherCAT behavior: REQ toggles cyclic bus execution.
       readInputData(paEIID);
       auto *bus = static_cast<ECBusHandler *>(getDeviceController());
@@ -197,6 +206,33 @@ namespace forte::eclipse4diac::io::ethercat {
       sendOutputEvent(scmEventCNF, paECET);
     }
     IOConfigFBMultiMaster::executeEvent(paEIID, paECET);
+  }
+
+  bool FORTE_ECController::handleNotification(forte::io::IODeviceController::NotificationType paType,
+                                              const void *paAttachment,
+                                              CEventChainExecutionThread *const paECET) {
+    if (paType != forte::io::IODeviceController::NotificationType::Custom) {
+      return IOConfigFBMultiMaster::handleNotification(paType, paAttachment, paECET);
+    }
+    // The bus thread notifies only while the bus cycle is enabled and when it ends.
+    if (const ECBusState::SBusStatus busStatus = readBusStatus();
+        busStatus.mCode != static_cast<ECBusState::ECode>(static_cast<CIEC_UINT::TValueType>(var_BUSSTATE))) {
+      setBusStatusOutputs(busStatus);
+      sendOutputEvent(scmEventIND, paECET);
+    }
+    return true;
+  }
+
+  ECBusState::SBusStatus FORTE_ECController::readBusStatus() {
+    if (auto *bus = static_cast<ECBusHandler *>(getDeviceController()); bus != nullptr) {
+      return ECBusState::getBusStatus(bus->isCycleEnabled(), bus->getBusState().getState());
+    }
+    return ECBusState::getBusStatus(false, ECBusState::EState::Disabled);
+  }
+
+  void FORTE_ECController::setBusStatusOutputs(const ECBusState::SBusStatus &paBusStatus) {
+    var_BUSSTATE = CIEC_UINT(static_cast<CIEC_UINT::TValueType>(paBusStatus.mCode));
+    var_BUSSTATUS = CIEC_STRING(paBusStatus.mText);
   }
 
 }
