@@ -16,6 +16,8 @@ if (NOT LINUX)
 endif ()
 
 option(FORTE_MODULE_ETHERCAT "Support for the modular ethercat system" OFF)
+set(FORTE_ETHERCAT_LIBRARY "ethercat" CACHE STRING
+    "EtherCAT master library: ethercat (IgH master), or fakeethercat (IgH fake library, no hardware, for tests)")
 
 if (NOT FORTE_MODULE_ETHERCAT)
     return()
@@ -65,6 +67,6 @@ add_library(forte-ethercat
             structs/ECModuleConfig.cpp
 )
 target_link_libraries(forte-ethercat PUBLIC forte-core)
-target_link_libraries(forte-ethercat PRIVATE ethercat tinyxml)
+target_link_libraries(forte-ethercat PRIVATE ${FORTE_ETHERCAT_LIBRARY} tinyxml)
 target_link_libraries(forte PUBLIC $<IF:$<BOOL:${BUILD_SHARED_LIBS}>,forte-ethercat,$<LINK_LIBRARY:WHOLE_ARCHIVE,forte-ethercat>>)
 install(TARGETS forte-ethercat EXPORT forte-export FILE_SET HEADERS)

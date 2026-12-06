@@ -21,3 +21,8 @@ forte_test_add_sourcefile_cpp(device_handle_update_mutex_test.cpp)
 forte_test_add_sourcefile_cpp(ECUpdateInterval_tester.cpp)
 forte_test_add_sourcefile_cpp(create_io_handle_test.cpp)
 forte_test_add_sourcefile_cpp(ec_config_struct_names_test.cpp)
+
+# Needs the IgH fake library instead of a real master.
+if(FORTE_ETHERCAT_LIBRARY STREQUAL "fakeethercat")
+  forte_test_add_sourcefile_cpp(bus_fake_master_test.cpp)
+endif()
