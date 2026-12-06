@@ -222,6 +222,7 @@ namespace forte {
 
         EComResponse openConnection(char *paLayerParameter) override;
         void closeConnection() override;
+        void flush() override;
         void resizeDeserBuffer(unsigned int pa_size);
 
         TForteByte *mStatSerBuf;

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2010, 2023 fortiss, TU Wien ACIN, OFFIS e.V. and others.
+ * Copyright (c) 2010 fortiss, TU Wien ACIN, OFFIS e.V., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -13,6 +13,7 @@
  *    Martin Melik-Merkumians -  fix typo in forte::com_infra::EComConnectionState, serial communication support for
  *WIN32 Michael Hofmann - fix for fragmented packets Patrik Smejkal - rename interrupt in interruptCCommFB Jörg Walter -
  *improve UDP multicast support
+ *    Tim Grocki - flush receive state when the peer closes or a server send fails
  *******************************************************************************/
 #include "ipcomlayer.h"
 
@@ -51,6 +52,11 @@ namespace forte::com_infra {
         case e_Server:
           if (0 >= arch::CIPComSocketHandler::sendDataOnTCP(mSocketID, static_cast<char *>(paData), paSize)) {
             closeSocket(&mSocketID);
+            {
+              // Flush before going back to listening, so a newly accepted client starts with empty buffers.
+              util::CCriticalRegion criticalRegion(mFb->getFBLock());
+              flush();
+            }
             mConnectionState = e_Listening;
             eRetVal = e_InitTerminated;
           }
@@ -168,6 +174,11 @@ namespace forte::com_infra {
     return eRetVal;
   }
 
+  void CIPComLayer::flush() {
+    mBufFillSize = 0;
+    CComLayer::flush();
+  }
+
   void CIPComLayer::closeConnection() {
     DEVLOG_DEBUG("CSocketBaseLayer::closeConnection() \n");
     closeSocket(&mSocketID);
@@ -211,6 +222,8 @@ namespace forte::com_infra {
         case 0:
           DEVLOG_INFO("Connection closed by peer\n");
           mInterruptResp = e_InitTerminated;
+          // Servers keep their stack when the peer closes, so drop partial data before a new client can be accepted.
+          flush();
           closeSocket(&mSocketID);
           if (e_Server == mFb->getComServiceType()) {
             // Move server into listening mode again
