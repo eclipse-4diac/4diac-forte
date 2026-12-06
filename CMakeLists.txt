@@ -36,6 +36,14 @@ project(FORTE
 option(FORTE_TESTS "Build Tests" OFF)
 option(FORTE_SYSTEM_TESTS "FORTE System Tests" OFF)
 
+# The stdfblib tests require the IEC61131-3 module. Force it on here, before the modules are configured.
+if (FORTE_TESTS)
+    if (NOT FORTE_MODULE_IEC61131)
+        message(STATUS "Tests are enabled: Forcing FORTE_MODULE_IEC61131 to ON.")
+    endif ()
+    set(FORTE_MODULE_IEC61131 ON CACHE BOOL "IEC61131-3 Function blocks" FORCE)
+endif ()
+
 option(FORTE_BUILD_EXECUTABLE "Build 4diac FORTE as an executable, otherwise build a library" ON)
 mark_as_advanced(FORTE_BUILD_EXECUTABLE)
 
