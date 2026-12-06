@@ -332,15 +332,23 @@ namespace forte::eclipse4diac::io::ethercat {
     while (isAlive()) {
       // Wait until Controller FB enabled.
       while (!mEnableFlag && isAlive()) {
+        mBusState.setState(ECBusState::EState::Disabled);
+        tryNotifyBusStateChange();
         sleepThread(10);
       }
 
       if (!mLoopPreparedFlag) {
         DEVLOG_INFO("ethercat[BusHandler]: All devices initialized. prepareLoop...\n");
+        mBusState.setState(ECBusState::EState::Starting);
+        tryNotifyBusStateChange();
         prepareLoop();
         // Check if prepareLoop executed successfully.
         if (!mLoopPreparedFlag) {
           DEVLOG_INFO("ethercat[BusHandler]: PrepareLoop failed.\n");
+          mBusState.setState(ECBusState::EState::SetupFailed);
+          while (isAlive() && !tryNotifyBusStateChange()) {
+            sleepThread(10);
+          }
           return;
         }
 
@@ -358,6 +366,14 @@ namespace forte::eclipse4diac::io::ethercat {
       if (ret) {
         mError = "ethercat[BusHandler]: clock_nanosleep() failed";
         DEVLOG_ERROR("%s: %s.\n", mError, strerror(ret));
+        mBusState.setState(ECBusState::EState::Stopped);
+        while (isAlive() && !tryNotifyBusStateChange()) {
+          sleepThread(10);
+        }
+        // The error is reported after runLoop() returns and would be dropped while a bus state notification is pending.
+        while (isAlive() && !mNotificationHandled) {
+          sleepThread(10);
+        }
         break;
       }
 
@@ -369,11 +385,19 @@ namespace forte::eclipse4diac::io::ethercat {
           mWakeupTime.tv_nsec -= NSEC_PER_SEC;
           mWakeupTime.tv_sec++;
         }
+        mBusState.setState(ECBusState::EState::Disabled);
+        tryNotifyBusStateChange();
         continue;
       }
 
       ecrt_master_receive(mECController);
       ecrt_domain_process(mECDomain);
+
+      ec_domain_state_t domainState;
+      ecrt_domain_state(mECDomain, &domainState);
+      mBusState.setState(domainState.wc_state == EC_WC_COMPLETE ? ECBusState::EState::Operational
+                                                                : ECBusState::EState::NotOperational);
+      tryNotifyBusStateChange();
 
       for (ECBusDeviceHandler *handler : mDevices) {
         // Update the device with domain data.
@@ -392,6 +416,20 @@ namespace forte::eclipse4diac::io::ethercat {
         mWakeupTime.tv_sec++;
       }
     }
+  }
+
+  bool ECBusHandler::tryNotifyBusStateChange() {
+    if (!mNotificationHandled) {
+      return false;
+    }
+    // While the cycle is disabled the ECController reports it as disabled without a notification. A change stays
+    // pending until the cycle is enabled again. A setup failure or a stop is reported anyway: it ends the bus thread.
+    const ECBusState::EState state = mBusState.getState();
+    if ((mEnableFlag || state == ECBusState::EState::SetupFailed || state == ECBusState::EState::Stopped) &&
+        mBusState.takeChange()) {
+      notifyConfigFB(NotificationType::Custom);
+    }
+    return true;
   }
 
   void ECBusHandler::enableECCycle(bool paEnableFlag) {
