@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2010-2014 fortiss, TU Wien ACIN and Profactor GmbH.
+ * Copyright (c) 2010 fortiss, TU Wien ACIN, Profactor GmbH, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -10,6 +10,7 @@
  * Contributors:
  *    Alois Zoitl - initial implementation and rework communication infrastructure
  *    Michael Hofmann - rework communication infrastructure
+ *    Tim Grocki - add flush() for dropping partially received data
  *******************************************************************************/
 #include "forte/cominfra/comlayer.h"
 #include "forte/cominfra/commfb.h"
@@ -34,6 +35,12 @@ namespace forte::com_infra {
 
   EComResponse CComLayer::processInterrupt() {
     return e_Nothing;
+  }
+
+  void CComLayer::flush() {
+    if (nullptr != mTopLayer) {
+      mTopLayer->flush();
+    }
   }
 
   const CIEC_ANY &CComLayer::getSDx(void *paData, int paSdNum) {

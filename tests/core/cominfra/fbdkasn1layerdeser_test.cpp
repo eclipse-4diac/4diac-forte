@@ -1,7 +1,7 @@
 /*******************************************************************************
- * Copyright (c) 2011, 2025 ACIN, fortiss, nxtControl and Profactor,
+ * Copyright (c) 2011 ACIN, fortiss, nxtControl and Profactor,
  *                          Johannes Kepler University, Martin Erich Jobst,
- *                          Primetals Technologies Austria GmbH
+ *                          Primetals Technologies Austria GmbH, MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -15,9 +15,11 @@
  *   Alois Zoitl  - introduced new CGenFB class for better handling generic FBs
  *   Martin Jobst - account for new FB layout and varying data type size
  *   Alois Zoitl  - migrated data type toString to std::string
+ *   Tim Grocki - test dropping partial ASN.1 receive state on flush
  *******************************************************************************/
 #include <boost/test/unit_test.hpp>
 #include <algorithm>
+#include <cstring>
 
 #include "forte_boost_output_support.h"
 
@@ -1014,6 +1016,58 @@ namespace forte::com_infra::test {
     BOOST_CHECK_EQUAL(forte::com_infra::e_ProcessDataOk,
                       nTestee.recvData(cgStringHalloWorld, cgStringHalloWorldSerSize));
     BOOST_CHECK_EQUAL(nVal.length(), 10);
+    BOOST_TEST(nVal.getStorage() == "HalloWorld");
+  }
+
+  BOOST_AUTO_TEST_CASE(Deserialize_Partial_STRING_Reset_On_Flush) {
+    CDeserTestMockCommFB<CIEC_STRING> nTestFB;
+    CFBDKASN1ComLayer nTestee(nullptr, &nTestFB);
+    CIEC_STRING &nVal(*static_cast<CIEC_STRING *>(nTestFB.getRDs()[0]));
+
+    // Tag + length only: incomplete STRING body left in the deser buffer
+    BOOST_CHECK_EQUAL(forte::com_infra::e_Nothing, nTestee.recvData(cgStringHalloWorld, 3));
+    static_cast<CComLayer &>(nTestee).flush();
+
+    BOOST_CHECK_EQUAL(forte::com_infra::e_ProcessDataOk,
+                      nTestee.recvData(cgStringHalloWorld, cgStringHalloWorldSerSize));
+    BOOST_CHECK_EQUAL(nVal.length(), 10);
+    BOOST_TEST(nVal.getStorage() == "HalloWorld");
+  }
+
+  BOOST_AUTO_TEST_CASE(Deserialize_Partial_Second_RD_Reset_On_Flush) {
+    CDeserTestMockCommFB<CIEC_STRING, CIEC_STRING> nTestFB;
+    CFBDKASN1ComLayer nTestee(nullptr, &nTestFB);
+    CIEC_STRING &nVal0(*static_cast<CIEC_STRING *>(nTestFB.getRDs()[0]));
+    CIEC_STRING &nVal1(*static_cast<CIEC_STRING *>(nTestFB.getRDs()[1]));
+
+    // Complete empty STRING (RD0), then only the tag of the second STRING (RD1 incomplete)
+    BOOST_CHECK_EQUAL(forte::com_infra::e_Nothing, nTestee.recvData(cgStringEmpty, cgStringEmptySerSize));
+    const TForteByte partialSecond[1] = {cgStringHalloWorld[0]};
+    BOOST_CHECK_EQUAL(forte::com_infra::e_Nothing, nTestee.recvData(partialSecond, 1));
+    static_cast<CComLayer &>(nTestee).flush();
+
+    // Full dest "" + "HalloWorld" must start at RD0 again
+    TForteByte fullMsg[cgStringEmptySerSize + cgStringHalloWorldSerSize];
+    memcpy(fullMsg, cgStringEmpty, cgStringEmptySerSize);
+    memcpy(fullMsg + cgStringEmptySerSize, cgStringHalloWorld, cgStringHalloWorldSerSize);
+    BOOST_CHECK_EQUAL(forte::com_infra::e_ProcessDataOk, nTestee.recvData(fullMsg, sizeof(fullMsg)));
+    BOOST_CHECK_EQUAL(nVal0.length(), 0);
+    BOOST_CHECK_EQUAL(nVal1.length(), 10);
+    BOOST_TEST(nVal1.getStorage() == "HalloWorld");
+  }
+
+  BOOST_AUTO_TEST_CASE(Deserialize_Partial_STRING_Reset_On_Flush_From_Bottom_Layer) {
+    CDeserTestMockCommFB<CIEC_STRING> nTestFB;
+    CFBDKASN1ComLayer nTestee(nullptr, &nTestFB);
+    // The top layer owns and deletes its bottom layer
+    CComLayer *bottomLayer = new CFBDKASN1ComLayer(&nTestee, &nTestFB);
+    CIEC_STRING &nVal(*static_cast<CIEC_STRING *>(nTestFB.getRDs()[0]));
+
+    BOOST_CHECK_EQUAL(forte::com_infra::e_Nothing, nTestee.recvData(cgStringHalloWorld, 3));
+    bottomLayer->flush();
+
+    BOOST_CHECK_EQUAL(forte::com_infra::e_ProcessDataOk,
+                      nTestee.recvData(cgStringHalloWorld, cgStringHalloWorldSerSize));
     BOOST_TEST(nVal.getStorage() == "HalloWorld");
   }
 

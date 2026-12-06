@@ -41,6 +41,7 @@ namespace forte {
 
         EComResponse openConnection(char *paLayerParameter) override;
         void closeConnection() override;
+        void flush() override;
         void handledConnectedDataRecv();
         void handleConnectionAttemptInConnected() const;
 
