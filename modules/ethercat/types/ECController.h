@@ -20,8 +20,11 @@
 #include "forte/datatypes/forte_wstring.h"
 #include "forte/datatypes/forte_time.h"
 #include "ECBusAdapter.h"
+#include "../handler/bus_state.h"
 
 namespace forte::eclipse4diac::io::ethercat {
+
+  class ECBusHandler;
 
   class FORTE_ECController final : public forte::io::IOConfigFBMultiMaster {
       DECLARE_FIRMWARE_FB(FORTE_ECController)
@@ -45,6 +48,16 @@ namespace forte::eclipse4diac::io::ethercat {
 
       void onStartup(CEventChainExecutionThread *const paECET) override;
       void executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) override;
+      bool handleNotification(forte::io::IODeviceController::NotificationType paType,
+                              const void *paAttachment,
+                              CEventChainExecutionThread *const paECET) override;
+
+    private:
+      //! Reads the bus status from the controller: its enable flag and the state the bus thread has set.
+      ECBusState::SBusStatus readBusStatus();
+
+      //! Sets the outputs BUSSTATE and BUSSTATUS.
+      void setBusStatusOutputs(const ECBusState::SBusStatus &paBusStatus);
 
     public:
       FORTE_ECController(forte::StringId paInstanceNameId, CFBContainer &paContainer);

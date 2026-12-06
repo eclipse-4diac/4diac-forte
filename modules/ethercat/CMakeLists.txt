@@ -28,6 +28,8 @@ endif ()
 add_library(forte-ethercat         
             handler/bus.h
             handler/bus.cpp
+            handler/bus_state.h
+            handler/bus_state.cpp
             device/bus_device_handler.h
             device/bus_device_handler.cpp
             device/handle.h
