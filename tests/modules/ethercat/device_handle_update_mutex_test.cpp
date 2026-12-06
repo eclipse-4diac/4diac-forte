@@ -29,19 +29,82 @@
 #include "forte/datatypes/forte_word.h"
 #include "forte/io/mapper/io_mapper.h"
 #include "forte/io/mapper/io_observer.h"
+#include "forte/util/criticalregion.h"
 
 #include "../../../modules/ethercat/device/ec_device.h"
 #include "../../../modules/ethercat/device/handle.h"
+#include "../../../modules/ethercat/device/model/ec_model.h"
+#include "../../../modules/ethercat/handler/bus.h"
+#include "../../../modules/ethercat/utils/esi_catalog.h"
+#include "../../../modules/ethercat/utils/esi_io_configurator.h"
+#include "../../core/fbtests/fbtesterglobalfixture.h"
 
 namespace forte::eclipse4diac::io::ethercat {
 
   namespace {
 
-    class TestDeviceHandler final : public ECDeviceHandler {
+    constexpr size_t cDeviceIndex = 0;
+    constexpr uint16_t cRxPdoIndex = 0x1600;
+    constexpr uint16_t cTxPdoIndex = 0x1A00;
+    constexpr uint16_t cOutputEntryIndex = 0x7000;
+    constexpr uint16_t cInputEntryIndex = 0x6000;
+    constexpr uint8_t cEntrySubIndex = 0x01;
+    constexpr uint16_t cHandleImageOffset = 0;
+
+    class ShutdownBus : public ECBusHandler {
       public:
-        TestDeviceHandler() : ECDeviceHandler(nullptr, ECBusDeviceHandler::ECDevice, 0) {
+        using ECBusHandler::ECBusHandler;
+
+        /** Sets the shutdown flag and deletes every handler the bus owns. */
+        ~ShutdownBus() override {
+          deInit();
         }
     };
+
+    /**
+     * Creates a device handler with the given process image sizes and adds it to paBus, which deletes it.
+     */
+    ECDeviceHandler &addDevice(ECBusHandler &paBus, uint16_t paSendLength, uint16_t paRecvLength) {
+      auto *device = new ECDeviceHandler(paBus, ECBusDeviceHandler::ECDevice, cDeviceIndex);
+      paBus.addDevice(device);
+      device->initBuffer(paSendLength, paRecvLength);
+      return *device;
+    }
+
+    /**
+     * Registers one PDO entry of paBitLength bits for paDirection in paDevice's model, then creates a handle for it
+     * and adds it to paDevice.
+     * Returns the handle, or nullptr when paDevice did not take it.
+     */
+    ECDeviceHandle *addHandle(ECBusHandler &paBus,
+                              ECDeviceHandler &paDevice,
+                              forte::io::IOMapper::Direction paDirection,
+                              CIEC_ANY::EDataTypeID paType,
+                              uint8_t paBitLength,
+                              const std::string &paMapperId = std::string()) {
+      const bool isOutput = (paDirection == forte::io::IOMapper::Out);
+      const uint16_t pdoIndex = isOutput ? cRxPdoIndex : cTxPdoIndex;
+      const uint16_t entryIndex = isOutput ? cOutputEntryIndex : cInputEntryIndex;
+      size_t reg;
+      {
+        util::CCriticalRegion region(paDevice.mECDeviceModel.mMutex);
+        paDevice.mECDeviceModel.addPdo(pdoIndex, isOutput ? SyncDir::Out : SyncDir::In);
+        paDevice.mECDeviceModel.addPdoEntry(pdoIndex, entryIndex, cEntrySubIndex, paBitLength);
+        reg = paDevice.mECDeviceModel.addEntryReg();
+      }
+
+      auto handleOwned = std::make_unique<ECDeviceHandle>(paBus, paDirection, paType, cHandleImageOffset, entryIndex,
+                                                          cEntrySubIndex, reg, paDevice);
+      ECDeviceHandle *handle = handleOwned.get();
+      unsigned int *const offset = handle->ecDomainOffsetPtr();
+      if (!paMapperId.empty() && !forte::io::IOMapper::getInstance().registerHandle(paMapperId, *handle)) {
+        return nullptr;
+      }
+      paDevice.addHandle(std::move(handleOwned));
+
+      util::CCriticalRegion region(paDevice.mECDeviceModel.mMutex);
+      return (paDevice.mECDeviceModel.mEntryRegList.at(reg).mHandleOffset == offset) ? handle : nullptr;
+    }
 
     uint16_t readDomainWord(const uint8_t *paDomain) {
       return static_cast<uint16_t>(static_cast<uint16_t>(paDomain[0]) | (static_cast<uint16_t>(paDomain[1]) << 8));
@@ -53,7 +116,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     // Reads the handle's value from inside onChange. Returns false so no indication
-    // event is fired: the test handle has no controller.
+    // event is fired: the observer is not a function block.
     class ReentrantGetObserver final : public forte::io::IOObserver {
       public:
         bool onChange() override {
@@ -64,11 +127,11 @@ namespace forte::eclipse4diac::io::ethercat {
           return false;
         }
 
-        CIEC_ANY::EDataTypeID getIOObserverDataType() override {
+        CIEC_ANY::EDataTypeID getIOObserverDataType() const override {
           return CIEC_ANY::e_WORD;
         }
 
-        forte::io::IOMapper::Direction getDirection() override {
+        forte::io::IOMapper::Direction getDirection() const override {
           return forte::io::IOMapper::In;
         }
 
@@ -77,7 +140,8 @@ namespace forte::eclipse4diac::io::ethercat {
     };
 
     struct ReentrantSetup {
-        TestDeviceHandler mDevice;
+        ShutdownBus mBus{forte::test::CFBTestDataGlobalFixture::getDevice().getDeviceExecution()};
+        ECDeviceHandler &mDevice = addDevice(mBus, 0, 2);
         ReentrantGetObserver mObserver;
         std::vector<uint8_t> mDomain{0x34, 0x12};
     };
@@ -87,13 +151,10 @@ namespace forte::eclipse4diac::io::ethercat {
   BOOST_AUTO_TEST_SUITE(ECDeviceHandleUpdateMutex_Tests)
 
   BOOST_AUTO_TEST_CASE(setGetRoundTripWord) {
-    TestDeviceHandler device;
-    device.initBuffer(2, 0);
-
-    auto handleOwned =
-        std::make_unique<ECDeviceHandle>(nullptr, forte::io::IOMapper::Out, CIEC_ANY::e_WORD, 0, "out0", device);
-    ECDeviceHandle *handle = handleOwned.get();
-    device.addHandle(std::move(handleOwned));
+    ShutdownBus busHandler(forte::test::CFBTestDataGlobalFixture::getDevice().getDeviceExecution());
+    ECDeviceHandler &device = addDevice(busHandler, 2, 0);
+    ECDeviceHandle *handle = addHandle(busHandler, device, forte::io::IOMapper::Out, CIEC_ANY::e_WORD, 16);
+    BOOST_TEST_REQUIRE(handle != nullptr);
 
     CIEC_WORD written(0xA55A);
     handle->set(written);
@@ -108,13 +169,10 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   BOOST_AUTO_TEST_CASE(concurrentSetAndUpdateDoesNotTearWord) {
-    TestDeviceHandler device;
-    device.initBuffer(2, 0);
-
-    auto handleOwned =
-        std::make_unique<ECDeviceHandle>(nullptr, forte::io::IOMapper::Out, CIEC_ANY::e_WORD, 0, "out0", device);
-    ECDeviceHandle *handle = handleOwned.get();
-    device.addHandle(std::move(handleOwned));
+    ShutdownBus busHandler(forte::test::CFBTestDataGlobalFixture::getDevice().getDeviceExecution());
+    ECDeviceHandler &device = addDevice(busHandler, 2, 0);
+    ECDeviceHandle *handle = addHandle(busHandler, device, forte::io::IOMapper::Out, CIEC_ANY::e_WORD, 16);
+    BOOST_TEST_REQUIRE(handle != nullptr);
 
     std::atomic<bool> run{true};
     std::atomic<uint64_t> tornCount{0};
@@ -152,13 +210,10 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   BOOST_AUTO_TEST_CASE(concurrentSetAndUpdateDoesNotTearDWord) {
-    TestDeviceHandler device;
-    device.initBuffer(4, 0);
-
-    auto handleOwned =
-        std::make_unique<ECDeviceHandle>(nullptr, forte::io::IOMapper::Out, CIEC_ANY::e_DWORD, 0, "out0", device);
-    ECDeviceHandle *handle = handleOwned.get();
-    device.addHandle(std::move(handleOwned));
+    ShutdownBus busHandler(forte::test::CFBTestDataGlobalFixture::getDevice().getDeviceExecution());
+    ECDeviceHandler &device = addDevice(busHandler, 4, 0);
+    ECDeviceHandle *handle = addHandle(busHandler, device, forte::io::IOMapper::Out, CIEC_ANY::e_DWORD, 32);
+    BOOST_TEST_REQUIRE(handle != nullptr);
 
     std::atomic<bool> run{true};
     std::atomic<uint64_t> tornCount{0};
@@ -196,13 +251,10 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   BOOST_AUTO_TEST_CASE(inputSyncAndGetRoundTrip) {
-    TestDeviceHandler device;
-    device.initBuffer(0, 2);
-
-    auto handleOwned =
-        std::make_unique<ECDeviceHandle>(nullptr, forte::io::IOMapper::In, CIEC_ANY::e_WORD, 0, "in0", device);
-    ECDeviceHandle *handle = handleOwned.get();
-    device.addHandle(std::move(handleOwned));
+    ShutdownBus busHandler(forte::test::CFBTestDataGlobalFixture::getDevice().getDeviceExecution());
+    ECDeviceHandler &device = addDevice(busHandler, 0, 2);
+    ECDeviceHandle *handle = addHandle(busHandler, device, forte::io::IOMapper::In, CIEC_ANY::e_WORD, 16);
+    BOOST_TEST_REQUIRE(handle != nullptr);
 
     std::vector<uint8_t> domain = {0x34, 0x12};
     device.update(domain.data());
@@ -215,14 +267,10 @@ namespace forte::eclipse4diac::io::ethercat {
   BOOST_AUTO_TEST_CASE(observerGetInOnChangeDoesNotDeadlock) {
     const std::string id("ecUpdateMutexReentrantIn");
     auto setup = std::make_unique<ReentrantSetup>();
-    setup->mDevice.initBuffer(0, 2);
-
-    auto handleOwned =
-        std::make_unique<ECDeviceHandle>(nullptr, forte::io::IOMapper::In, CIEC_ANY::e_WORD, 0, id, setup->mDevice);
+    BOOST_TEST_REQUIRE(addHandle(setup->mBus, setup->mDevice, forte::io::IOMapper::In, CIEC_ANY::e_WORD, 16, id) !=
+                       nullptr);
     forte::io::IOMapper &mapper = forte::io::IOMapper::getInstance();
-    BOOST_TEST_REQUIRE(mapper.registerHandle(id, *handleOwned));
-    setup->mDevice.addHandle(std::move(handleOwned));
-    BOOST_TEST_REQUIRE(mapper.registerObserver(id, &setup->mObserver));
+    BOOST_TEST_REQUIRE(mapper.registerObserver(id, setup->mObserver));
 
     ReentrantSetup *const shared = setup.get();
     std::packaged_task<void()> cycle([shared]() { shared->mDevice.update(shared->mDomain.data()); });
@@ -240,6 +288,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
     BOOST_TEST(setup->mObserver.mChangeCount == 1U);
     BOOST_TEST(setup->mObserver.mLastValue == static_cast<TForteWord>(0x1234));
+    mapper.deregisterObserver(setup->mObserver);
   }
 
   BOOST_AUTO_TEST_SUITE_END()
