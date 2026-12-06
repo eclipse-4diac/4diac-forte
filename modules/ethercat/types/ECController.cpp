@@ -159,9 +159,9 @@ namespace forte::eclipse4diac::io::ethercat {
     getDeviceController()->setConfig(&config);
   }
 
-  void FORTE_ECController::markBusStartupComplete() {
+  void FORTE_ECController::setBusStartupComplete(const bool paComplete) {
     if (auto *bus = static_cast<ECBusHandler *>(getDeviceController()); bus != nullptr) {
-      bus->setStartupComplete();
+      bus->setStartupComplete(paComplete);
     }
   }
 
@@ -170,8 +170,15 @@ namespace forte::eclipse4diac::io::ethercat {
     IOConfigFBMultiMaster::onStartup(paECET);
     if ((nullptr == BusAdapterOut().getPeer()) && (var_QO == true)) {
       // Without devices, the base class has sent INITO already.
-      markBusStartupComplete();
+      setBusStartupComplete(true);
     }
+  }
+
+  void FORTE_ECController::onStop(CEventChainExecutionThread *const paECET) {
+    // The bus handler is deleted only after the devices have stopped. Until then, a REQ would reach this handler and
+    // not the one that the next initialization creates.
+    setBusStartupComplete(false);
+    IOConfigFBMultiMaster::onStop(paECET);
   }
 
   EMGMResponse FORTE_ECController::changeExecutionState(EMGMCommandType paCommand) {
@@ -199,7 +206,7 @@ namespace forte::eclipse4diac::io::ethercat {
     IOConfigFBMultiMaster::executeEvent(paEIID, paECET);
     if ((BusAdapterOut().INITO() == paEIID) && (BusAdapterOut().var_QI == true) && (var_QO == true)) {
       // The devices have answered and the base class has sent INITO.
-      markBusStartupComplete();
+      setBusStartupComplete(true);
     }
   }
 

@@ -37,8 +37,11 @@ namespace forte::eclipse4diac::io::ethercat {
       void writeOutputData(TEventID paEIID) override;
       void setInitialValues() override;
 
-      //! Marks the startup of the bus handler as complete, if there is one.
-      void markBusStartupComplete();
+      /*! Sets whether the startup of the bus handler is complete, if there is one.
+       *
+       *  @param paComplete true if the startup is complete, false if it is not or no longer complete.
+       */
+      void setBusStartupComplete(bool paComplete);
 
     protected:
       forte::io::IODeviceController *createDeviceController(CDeviceExecution &paDeviceExecution) override;
@@ -46,6 +49,7 @@ namespace forte::eclipse4diac::io::ethercat {
       void setConfig() override;
 
       void onStartup(CEventChainExecutionThread *const paECET) override;
+      void onStop(CEventChainExecutionThread *const paECET) override;
       void executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) override;
 
     public:

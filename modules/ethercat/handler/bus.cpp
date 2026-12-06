@@ -395,8 +395,8 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void ECBusHandler::setStartupComplete() {
-    mStartupComplete = true;
+  void ECBusHandler::setStartupComplete(const bool paComplete) {
+    mStartupComplete = paComplete;
   }
 
   bool ECBusHandler::enableECCycle(bool paEnableFlag) {

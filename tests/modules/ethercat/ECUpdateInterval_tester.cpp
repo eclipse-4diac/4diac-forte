@@ -78,14 +78,24 @@ namespace forte::eclipse4diac::io::ethercat::test {
 
   BOOST_AUTO_TEST_CASE(EnableIsAcceptedAfterStartupComplete) {
     ECBusHandlerTester handler;
-    handler.setStartupComplete();
+    handler.setStartupComplete(true);
     BOOST_TEST(handler.enableECCycle(true));
   }
 
   BOOST_AUTO_TEST_CASE(DisableIsAcceptedBeforeAndAfterStartupComplete) {
     ECBusHandlerTester handler;
     BOOST_TEST(handler.enableECCycle(false));
-    handler.setStartupComplete();
+    handler.setStartupComplete(true);
+    BOOST_TEST(handler.enableECCycle(false));
+  }
+
+  BOOST_AUTO_TEST_CASE(EnableIsRefusedAgainWhenStartupIsNoLongerComplete) {
+    ECBusHandlerTester handler;
+    handler.setStartupComplete(true);
+    BOOST_TEST(handler.enableECCycle(true));
+
+    handler.setStartupComplete(false);
+    BOOST_TEST(!handler.enableECCycle(true));
     BOOST_TEST(handler.enableECCycle(false));
   }
 
