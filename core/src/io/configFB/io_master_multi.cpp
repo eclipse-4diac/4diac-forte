@@ -17,21 +17,26 @@ namespace forte::io {
   const char *const IOConfigFBMultiMaster::scmFailedToInitSlaves =
       "Failed to initialize slaves. Check if the configuration matches the hardware setup.";
 
-  std::vector<IOConfigFBMultiMaster *> IOConfigFBMultiMaster::mInstances;
-  TForteUInt16 IOConfigFBMultiMaster::mInstancesIncrement = 0;
+  std::vector<IOConfigFBMultiMaster *> *const IOConfigFBMultiMaster::smInstances =
+      new std::vector<IOConfigFBMultiMaster *>();
+  TForteUInt16 IOConfigFBMultiMaster::smInstancesIncrement = 0;
 
   IOConfigFBMultiMaster::IOConfigFBMultiMaster(CFBContainer &paContainer,
                                                const SFBInterfaceSpec &paInterfaceSpec,
                                                const StringId paInstanceNameId) :
       IOConfigFBController(paContainer, paInterfaceSpec, paInstanceNameId) {
-    mId = mInstancesIncrement++;
-    mInstances.push_back(this);
+    mId = smInstancesIncrement++;
+    smInstances->push_back(this);
+  }
+
+  IOConfigFBMultiMaster::~IOConfigFBMultiMaster() {
+    std::erase(*smInstances, this);
   }
 
   IOConfigFBMultiMaster *IOConfigFBMultiMaster::getMasterById(TForteUInt16 paId) {
-    auto it = std::find_if(mInstances.begin(), mInstances.end(),
+    auto it = std::find_if(smInstances->begin(), smInstances->end(),
                            [paId](const IOConfigFBMultiMaster *obj) { return obj->mId == paId; });
-    return (it != mInstances.end()) ? *it : nullptr;
+    return (it != smInstances->end()) ? *it : nullptr;
   }
 
   void IOConfigFBMultiMaster::onStartup(CEventChainExecutionThread *const paECET) {

@@ -27,6 +27,8 @@ namespace forte::io {
                             const SFBInterfaceSpec &paInterfaceSpec,
                             const StringId paInstanceNameId);
 
+      ~IOConfigFBMultiMaster() override;
+
       static IOConfigFBMultiMaster *getMasterById(TForteUInt16 paId);
 
       using IOConfigFBController::initHandle;
@@ -43,9 +45,11 @@ namespace forte::io {
       void executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) override;
 
     private:
-      static std::vector<IOConfigFBMultiMaster *> mInstances;
+      /*! Process-wide list of live multi masters. It is allocated on the heap and never destroyed,
+       *  because masters can still be destroyed during static destruction at exit. */
+      static std::vector<IOConfigFBMultiMaster *> *const smInstances;
 
-      static TForteUInt16 mInstancesIncrement;
+      static TForteUInt16 smInstancesIncrement;
 
       TForteUInt16 mId;
 
