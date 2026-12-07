@@ -12,6 +12,7 @@
  *******************************************************************************/
 
 #include "forte/io/configFB/io_master_multi.h"
+#include "forte/util/criticalregion.h"
 
 namespace forte::io {
   const char *const IOConfigFBMultiMaster::scmFailedToInitSlaves =
@@ -19,21 +20,25 @@ namespace forte::io {
 
   std::vector<IOConfigFBMultiMaster *> *const IOConfigFBMultiMaster::smInstances =
       new std::vector<IOConfigFBMultiMaster *>();
+  arch::CSyncObject *const IOConfigFBMultiMaster::smInstancesSync = new arch::CSyncObject();
   TForteUInt16 IOConfigFBMultiMaster::smInstancesIncrement = 0;
 
   IOConfigFBMultiMaster::IOConfigFBMultiMaster(CFBContainer &paContainer,
                                                const SFBInterfaceSpec &paInterfaceSpec,
                                                const StringId paInstanceNameId) :
       IOConfigFBController(paContainer, paInterfaceSpec, paInstanceNameId) {
+    util::CCriticalRegion criticalRegion(*smInstancesSync);
     mId = smInstancesIncrement++;
     smInstances->push_back(this);
   }
 
   IOConfigFBMultiMaster::~IOConfigFBMultiMaster() {
+    util::CCriticalRegion criticalRegion(*smInstancesSync);
     std::erase(*smInstances, this);
   }
 
   IOConfigFBMultiMaster *IOConfigFBMultiMaster::getMasterById(TForteUInt16 paId) {
+    util::CCriticalRegion criticalRegion(*smInstancesSync);
     auto it = std::find_if(smInstances->begin(), smInstances->end(),
                            [paId](const IOConfigFBMultiMaster *obj) { return obj->mId == paId; });
     return (it != smInstances->end()) ? *it : nullptr;

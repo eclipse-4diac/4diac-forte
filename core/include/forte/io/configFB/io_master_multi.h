@@ -14,6 +14,7 @@
 
 #pragma once
 
+#include "forte/arch/forte_sync.h"
 #include "forte/io/configFB/io_configFB_controller.h"
 #include "forte/io/configFB/io_adapter_multi.h"
 
@@ -48,6 +49,10 @@ namespace forte::io {
       /*! Process-wide list of live multi masters. It is allocated on the heap and never destroyed,
        *  because masters can still be destroyed during static destruction at exit. */
       static std::vector<IOConfigFBMultiMaster *> *const smInstances;
+
+      /*! Guards #smInstances and #smInstancesIncrement. It is allocated on the heap and never
+       *  destroyed for the same reason as #smInstances. */
+      static arch::CSyncObject *const smInstancesSync;
 
       static TForteUInt16 smInstancesIncrement;
 

@@ -16,7 +16,10 @@
 
 #include <boost/test/unit_test.hpp>
 
+#include <atomic>
 #include <memory>
+#include <thread>
+#include <vector>
 
 #include "forte/io/configFB/io_master_multi.h"
 #include "../fbtests/fbtesterglobalfixture.h"
@@ -97,6 +100,40 @@ namespace forte::test {
     first.reset();
     BOOST_TEST(nullptr == io::IOConfigFBMultiMaster::getMasterById(firstId));
     BOOST_TEST(second.get() == io::IOConfigFBMultiMaster::getMasterById(secondId));
+  }
+
+  // getMasterById() runs on another thread while masters are created and destroyed. Without the
+  // list lock this fails under the sanitizers of the test build (reallocation in push_back,
+  // erase of destroyed masters). Ids are process-wide, so the lookup covers more than this test's.
+  BOOST_AUTO_TEST_CASE(CONCURRENT_LOOKUP_WHILE_CREATING_AND_DESTROYING) {
+    constexpr unsigned masterCount = 64;
+    std::atomic<bool> running{false};
+    std::atomic<bool> stop{false};
+    std::thread lookupThread([&running, &stop] {
+      running.store(true);
+      while (!stop.load()) {
+        for (TForteUInt16 id = 0; id < 0x400; ++id) {
+          (void) io::IOConfigFBMultiMaster::getMasterById(id);
+        }
+      }
+    });
+    while (!running.load()) {
+      std::this_thread::yield();
+    }
+
+    std::vector<std::unique_ptr<CTestMultiMaster>> masters;
+    for (unsigned i = 0; i < masterCount; ++i) {
+      masters.push_back(std::make_unique<CTestMultiMaster>(CFBTestDataGlobalFixture::getResource()));
+    }
+    const TForteUInt16 firstId = findId(masters.front().get());
+    masters.clear();
+    stop.store(true);
+    lookupThread.join();
+
+    BOOST_REQUIRE(firstId != 0xFFFF);
+    for (unsigned i = 0; i < masterCount; ++i) {
+      BOOST_TEST(nullptr == io::IOConfigFBMultiMaster::getMasterById(static_cast<TForteUInt16>(firstId + i)));
+    }
   }
 
   BOOST_AUTO_TEST_SUITE_END()
