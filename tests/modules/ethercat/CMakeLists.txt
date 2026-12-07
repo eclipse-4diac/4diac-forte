@@ -18,5 +18,5 @@
 forte_test_add_sourcefile_cpp(ECController_tester.cpp)
 forte_test_add_sourcefile_cpp(drop_handles_test.cpp)
 forte_test_add_sourcefile_cpp(device_handle_update_mutex_test.cpp)
-forte_test_add_sourcefile_cpp(ECUpdateInterval_tester.cpp)
+forte_test_add_sourcefile_cpp(ECBusHandler_tester.cpp)
 forte_test_add_sourcefile_cpp(create_io_handle_test.cpp)
