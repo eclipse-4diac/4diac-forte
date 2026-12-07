@@ -95,6 +95,7 @@ namespace forte::eclipse4diac::io::ethercat {
       bool scheduleNextCycle();
       void checkCycleRate(bool paLate);
       void checkDomainState();
+      void pauseDomainLossTiming();
 
       // Config
       struct  Config mConfig;
@@ -117,6 +118,7 @@ namespace forte::eclipse4diac::io::ethercat {
       // Measures the loss in time, cycles are stretched after overruns. Not running while the cycle is paused.
       bool mDomainLossTiming;
       struct timespec mDomainLossStart;
+      long long mDomainLossAccumulatedNs;
       // Late cycles restart the period, so the bus runs slower than configured. Counted per window, not while the
       // cycle is paused, and reported once per start.
       bool mCycleWindowTiming;

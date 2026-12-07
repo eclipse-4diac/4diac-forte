@@ -61,6 +61,7 @@ namespace forte::eclipse4diac::io::ethercat {
       mDomainLostCycles(0),
       mDomainLossTiming(false),
       mDomainLossStart{},
+      mDomainLossAccumulatedNs(0),
       mCycleWindowTiming(false),
       mCycleWindowStart{},
       mCycleWindowCycles(0),
@@ -332,6 +333,7 @@ namespace forte::eclipse4diac::io::ethercat {
     mDomainLossReported = false;
     mDomainLostCycles = 0;
     mDomainLossTiming = false;
+    mDomainLossAccumulatedNs = 0;
     mCycleWindowTiming = false;
     mLateCyclesReported = false;
     mLoopPreparedFlag = true;
@@ -345,7 +347,7 @@ namespace forte::eclipse4diac::io::ethercat {
     while (isAlive()) {
       // Wait until Controller FB enabled.
       while (!mEnableFlag && isAlive()) {
-        mDomainLossTiming = false;
+        pauseDomainLossTiming();
         mCycleWindowTiming = false;
         sleepThread(10);
       }
@@ -375,6 +377,8 @@ namespace forte::eclipse4diac::io::ethercat {
 
       // Check if cycle is still enabled before executing
       if (!mEnableFlag) {
+        pauseDomainLossTiming();
+        mCycleWindowTiming = false;
         // Update wakeup time even when paused to avoid time drif
         scheduleNextCycle();
         continue;
@@ -450,16 +454,36 @@ namespace forte::eclipse4diac::io::ethercat {
     mLateCyclesReported = true;
   }
 
+  void ECBusHandler::pauseDomainLossTiming() {
+    if (!mDomainLossTiming) {
+      return;
+    }
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long elapsedNs = diffNs(mDomainLossStart, now);
+    if (elapsedNs > 0) {
+      mDomainLossAccumulatedNs += elapsedNs;
+    }
+    mDomainLossTiming = false;
+  }
+
   void ECBusHandler::checkDomainState() {
     ec_domain_state_t domainState;
     ecrt_domain_state(mECDomain, &domainState);
     if (domainState.wc_state == EC_WC_COMPLETE) {
       if (mDomainLossReported) {
         // Same level as the loss report, otherwise builds that only log errors never show that it ended.
-        struct timespec now;
-        clock_gettime(CLOCK_MONOTONIC, &now);
+        long long totalLossNs = mDomainLossAccumulatedNs;
+        if (mDomainLossTiming) {
+          struct timespec now;
+          clock_gettime(CLOCK_MONOTONIC, &now);
+          const long long elapsedNs = diffNs(mDomainLossStart, now);
+          if (elapsedNs > 0) {
+            totalLossNs += elapsedNs;
+          }
+        }
         DEVLOG_ERROR("ethercat[BusHandler]: Process data exchange %s after %lld ms (working counter %u).\n",
-                     mDomainExchangeStarted ? "recovered" : "established", diffNs(mDomainLossStart, now) / 1000000LL,
+                     mDomainExchangeStarted ? "recovered" : "established", totalLossNs / 1000000LL,
                      domainState.working_counter);
       } else if (!mDomainExchangeStarted) {
         DEVLOG_INFO("ethercat[BusHandler]: Process data exchange established (working counter %u).\n",
@@ -469,33 +493,36 @@ namespace forte::eclipse4diac::io::ethercat {
       mDomainLossReported = false;
       mDomainLostCycles = 0;
       mDomainLossTiming = false;
+      mDomainLossAccumulatedNs = 0;
       return;
     }
 
-    if (mDomainLossReported) {
-      return;
-    }
     struct timespec now;
     clock_gettime(CLOCK_MONOTONIC, &now);
     if (!mDomainLossTiming) {
       mDomainLossTiming = true;
       mDomainLossStart = now;
-      mDomainLostCycles = 0;
+    }
+    if (mDomainLossReported) {
+      return;
     }
     ++mDomainLostCycles;
 
     // Slaves are still on their way to OP until the first complete exchange.
-    const long long lossUs = diffNs(mDomainLossStart, now) / PERIOD_NS;
+    const long long elapsedNs = diffNs(mDomainLossStart, now);
+    const long long totalLossNs = mDomainLossAccumulatedNs + (elapsedNs > 0 ? elapsedNs : 0);
+    const long long lossUs = totalLossNs / PERIOD_NS;
     const unsigned int reportAfterUs = mDomainExchangeStarted ? DOMAIN_LOSS_REPORT_US : DOMAIN_START_REPORT_US;
     if (lossUs < reportAfterUs) {
       return;
     }
     const char *const lossKind =
         !mDomainExchangeStarted ? "not established" : ((domainState.wc_state == EC_WC_ZERO) ? "lost" : "incomplete");
-    DEVLOG_ERROR("ethercat[BusHandler]: Process data exchange %s for %lld ms (%u cycles, working counter %u), outputs do "
-                 "not reach the slaves. Check the slave states and that the UpdateInterval of %lld us is longer than the "
-                 "frame round trip.\n",
-                 lossKind, lossUs / 1000, mDomainLostCycles, domainState.working_counter,
+    const char *const deliveryEffect = (domainState.wc_state == EC_WC_ZERO) ? "outputs do not reach the slaves"
+                                                                            : "outputs do not reach all slaves";
+    DEVLOG_ERROR("ethercat[BusHandler]: Process data exchange %s for %lld ms (%u cycles, working counter %u), %s. "
+                 "Check the slave states and that the UpdateInterval of %lld us is longer than the frame round trip.\n",
+                 lossKind, lossUs / 1000, mDomainLostCycles, domainState.working_counter, deliveryEffect,
                  static_cast<long long>(mConfig.mUpdateInterval));
     mDomainLossReported = true;
   }
