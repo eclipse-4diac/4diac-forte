@@ -20,3 +20,8 @@ forte_test_add_sourcefile_cpp(drop_handles_test.cpp)
 forte_test_add_sourcefile_cpp(device_handle_update_mutex_test.cpp)
 forte_test_add_sourcefile_cpp(ECUpdateInterval_tester.cpp)
 forte_test_add_sourcefile_cpp(create_io_handle_test.cpp)
+
+if (FORTE_MODULE_ETHERCAT_FAKE)
+  add_test(NAME forte_fakeethercat_check
+           COMMAND $<TARGET_FILE_DIR:forte>/forte-fakeethercat --check-libfakeethercat)
+endif ()
