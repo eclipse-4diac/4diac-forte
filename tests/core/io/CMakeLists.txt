@@ -15,3 +15,4 @@ if (NOT FORTE_IO)
  endif ()
 
 forte_test_add_sourcefile_cpp(ioconfigfbcontrollertests.cpp)
+forte_test_add_sourcefile_cpp(iomastermultitests.cpp)
