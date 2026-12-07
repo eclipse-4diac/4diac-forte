@@ -99,6 +99,9 @@ namespace forte::arch {
       virtual ~CThreadBase();
 
       /*! \brief set the alive flag for this flag
+       *
+       * CThreadBase itself only calls this while holding mRunSync, so onAliveChanged() must not call start(), stop(),
+       * end(), or join().
        */
       void setAlive(bool paVal) {
         bool oldAlive = mAlive;
@@ -178,6 +181,26 @@ namespace forte::arch {
        */
       CSyncObject mThreadMutex;
 
+      /*! \brief Guards the state of the current run: mThreadHandle, mRunActive, mRestartRequested, and alive changes.
+       *
+       *  Separate from mThreadMutex because end() holds that one while it waits in join(), and the ending run needs
+       *  this lock to post mJoinSem.
+       */
+      CSyncObject mRunSync;
+
+      /*! \brief True from start() until the thread has left its last run.
+       *
+       *  The same object may run several times (e.g., a resource's ECET across Stop -> Start). join() waits only while
+       *  this is set, and start() clears the join post of the previous run, so a join never ends on an older run.
+       */
+      bool mRunActive;
+
+      /*! \brief start() arrived after stop() while the stopped run was still unwinding.
+       *
+       *  No second thread may be created on this object then, so the running thread calls run() again instead.
+       */
+      bool mRestartRequested;
+
       //! deadline the thread needs to be finish its execution. 0 means unconstrained.
       CIEC_TIME mDeadline;
 
@@ -191,7 +214,9 @@ namespace forte::arch {
       mStack(nullptr),
       mThreadHandle(nullHandle),
       mStackSize(paStackSize),
-      mAlive(false) {
+      mAlive(false),
+      mRunActive(false),
+      mRestartRequested(false) {
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
@@ -205,18 +230,33 @@ namespace forte::arch {
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::start() {
     util::CCriticalRegion criticalRegion(mThreadMutex);
-    if (nullHandle == mThreadHandle) {
-      mThreadHandle = createThread(mStackSize);
-      if (nullHandle == mThreadHandle) {
-        DEVLOG_ERROR("Error could not create the thread!\n");
-        mJoinSem.inc();
+    util::CCriticalRegion runRegion(mRunSync);
+    if (mRunActive) {
+      if (!mAlive) {
+        // the stopped run is still unwinding; creating a thread now would put two threads on this object
+        mRestartRequested = true;
       }
+      return;
+    }
+    // the previous run left mJoinSem posted; without clearing it a join would return while this run is going
+    mJoinSem.tryNoWait();
+    mRunActive = true;
+    // set here and not in runThread(): a stop() issued before the new thread gets scheduled must not be overwritten
+    setAlive(true);
+    mThreadHandle = createThread(mStackSize);
+    if (nullHandle == mThreadHandle) {
+      DEVLOG_ERROR("Error could not create the thread!\n");
+      mRunActive = false;
+      setAlive(false);
+      mJoinSem.inc();
     }
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::stop() {
-    if (nullHandle != mThreadHandle) {
+    util::CCriticalRegion runRegion(mRunSync);
+    mRestartRequested = false;
+    if (mRunActive) {
       setAlive(false);
     }
   }
@@ -224,30 +264,48 @@ namespace forte::arch {
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::end() {
     util::CCriticalRegion criticalRegion(mThreadMutex);
-    if (nullHandle != mThreadHandle) {
-      stop();
-      join();
-    }
+    stop();
+    join();
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::join() {
-    if (nullHandle != mThreadHandle) {
-      mJoinSem.waitIndefinitely();
-      mJoinSem.inc(); // allow many joins
+    {
+      util::CCriticalRegion runRegion(mRunSync);
+      if (!mRunActive) {
+        return;
+      }
     }
+    // not holding mRunSync while waiting: the ending run needs it to post mJoinSem
+    mJoinSem.waitIndefinitely();
+    mJoinSem.inc(); // allow many joins
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::runThread(CThreadBase *paThread) {
     // if pointer is ok
     if (nullptr != paThread) {
-      TThreadHandle threadHandle = paThread->mThreadHandle;
-      paThread->setAlive(true);
-      paThread->run();
-      paThread->setAlive(false);
-      paThread->mThreadHandle = nullHandle;
-      paThread->mJoinSem.inc();
+      TThreadHandle threadHandle;
+      {
+        // start() assigns the handle after createThread() returns, while holding mRunSync
+        util::CCriticalRegion runRegion(paThread->mRunSync);
+        threadHandle = paThread->mThreadHandle;
+      }
+      bool runAgain;
+      do {
+        paThread->run();
+        util::CCriticalRegion runRegion(paThread->mRunSync);
+        runAgain = paThread->mRestartRequested;
+        paThread->mRestartRequested = false;
+        if (runAgain) {
+          paThread->setAlive(true);
+        } else {
+          paThread->setAlive(false);
+          paThread->mThreadHandle = nullHandle;
+          paThread->mRunActive = false;
+          paThread->mJoinSem.inc();
+        }
+      } while (runAgain);
       ThreadDeletePolicy::deleteThread(threadHandle);
     } else {
       DEVLOG_ERROR("pThread pointer is 0!");
