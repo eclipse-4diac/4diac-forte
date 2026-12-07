@@ -14,6 +14,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <memory>
 #include <thread>
 
 #include "forte/arch/forte_thread.h"
@@ -71,6 +72,12 @@ namespace forte::test {
           }
           std::this_thread::sleep_for(mExitDelay);
           ++mRunsFinished;
+        }
+    };
+
+    class CShortRunThread : public arch::CThread {
+      private:
+        void run() override {
         }
     };
   } // namespace
@@ -131,6 +138,19 @@ namespace forte::test {
     BOOST_CHECK(waitFor([&] { return thread.mRunsStarted == 2 && thread.isAlive(); }, 1s));
     thread.end();
     BOOST_CHECK_EQUAL(thread.mRunsFinished.load(), 2);
+  }
+
+  // A caller may destroy the thread object as soon as join() returns (eclipse-4diac/4diac-forte#1239). A run that
+  // ends at once makes join() race with the end of runThread(); any write into the object after join() returned shows
+  // up as a heap-use-after-free under AddressSanitizer.
+  BOOST_AUTO_TEST_CASE(destroyRightAfterJoin) {
+    for (int round = 0; round < 2000; ++round) {
+      auto thread = std::make_unique<CShortRunThread>();
+      thread->start();
+      thread->join();
+      BOOST_REQUIRE(!thread->isAlive());
+      thread.reset();
+    }
   }
 
   // The original symptom: destroying a resource whose ECET was restarted freed the thread object under the running

@@ -9,6 +9,7 @@
  * Contributors:
  *  Alois Zoitl - initial API and implementation and/or initial documentation
  *  Martin Melik-Merkumians - updates due to changes in CPThreadSemaphore
+ *  Thomas Oellinger - per-run state so join() waits for the right run
  *******************************************************************************/
 
 #pragma once
@@ -279,6 +280,9 @@ namespace forte::arch {
     // not holding mRunSync while waiting: the ending run needs it to post mJoinSem
     mJoinSem.waitIndefinitely();
     mJoinSem.inc(); // allow many joins
+    // The ending run posts mJoinSem while it still holds mRunSync. Wait until it has released the lock, so a caller
+    // may destroy this object as soon as join() returns.
+    util::CCriticalRegion runRegion(mRunSync);
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
