@@ -32,6 +32,7 @@ namespace forte::eclipse4diac::io::ethercat {
       /** Adds the device's PDOs and entries to its model and allocates the process image; only the first call changes anything. */
       bool configureDevice(uint32_t paVendorId,
                            uint32_t paProductCode,
+                           uint32_t paRevisionNo,
                            ECDeviceHandler *paDeviceHandler,
                            FORTE_ECDevice &paDevice,
                            std::string &paErrMsg);

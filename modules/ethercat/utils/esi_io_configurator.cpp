@@ -205,10 +205,11 @@ namespace forte::eclipse4diac::io::ethercat {
 
   bool EsiIoConfigurator::configureDevice(uint32_t paVendorId,
                                           uint32_t paProductCode,
+                                          uint32_t paRevisionNo,
                                           ECDeviceHandler *paDeviceHandler,
                                           FORTE_ECDevice &paDevice,
                                           std::string &paErrMsg) {
-    TiXmlElement *deviceElement = mCatalog.resolveDevice(paVendorId, paProductCode, paErrMsg);
+    TiXmlElement *deviceElement = mCatalog.resolveDevice(paVendorId, paProductCode, paRevisionNo, paErrMsg);
     if (nullptr == deviceElement) {
       return false;
     }

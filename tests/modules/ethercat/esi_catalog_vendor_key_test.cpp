@@ -35,6 +35,7 @@ namespace {
   constexpr uint32_t kVendorB = 0xBBu;
   constexpr uint32_t kVendorZero = 0u;
   constexpr uint32_t kSharedProductCode = 0x1234u;
+  constexpr uint32_t kSharedRevisionNo = 0x1u;
   constexpr uint32_t kSharedModuleIdent = 0x56u;
 
   // ESI number notation, e.g. #x1234
@@ -148,12 +149,12 @@ BOOST_AUTO_TEST_CASE(DifferentVendorsSameProductCodeBothResolve) {
   EsiCatalog catalog(dir.mPath.string());
   std::string err;
 
-  auto *deviceA = catalog.resolveDevice(kVendorA, kSharedProductCode, err);
+  auto *deviceA = catalog.resolveDevice(kVendorA, kSharedProductCode, kSharedRevisionNo, err);
   BOOST_REQUIRE(deviceA != nullptr);
   BOOST_TEST(std::string(typeNameOf(deviceA)) == "DeviceA");
 
   err.clear();
-  auto *deviceB = catalog.resolveDevice(kVendorB, kSharedProductCode, err);
+  auto *deviceB = catalog.resolveDevice(kVendorB, kSharedProductCode, kSharedRevisionNo, err);
   BOOST_REQUIRE(deviceB != nullptr);
   BOOST_TEST(std::string(typeNameOf(deviceB)) == "DeviceB");
 
@@ -183,7 +184,7 @@ BOOST_AUTO_TEST_CASE(SameVendorDuplicateBlocksResolve) {
   BOOST_TEST(catalog.moduleDuplicateCount() == 1u);
 
   std::string err;
-  BOOST_TEST(catalog.resolveDevice(kVendorA, kSharedProductCode, err) == nullptr);
+  BOOST_TEST(catalog.resolveDevice(kVendorA, kSharedProductCode, kSharedRevisionNo, err) == nullptr);
   BOOST_TEST(!err.empty());
   BOOST_TEST(err.find("blocked") != std::string::npos);
   BOOST_TEST(err.find("a_first.xml") != std::string::npos);
@@ -198,7 +199,8 @@ BOOST_AUTO_TEST_CASE(SameVendorDuplicateBlocksResolve) {
   BOOST_TEST(catalog.vendorForModule(kVendorA, kSharedModuleIdent).empty());
 }
 
-// Several revisions of one device in one ESI file share the key; they are no duplicate.
+// Distinct RevisionNo values in one file are different device keys. A repeated
+// module ident in the same file is still one key (first match wins).
 BOOST_AUTO_TEST_CASE(SameKeyWithinOneFileIsNoDuplicate) {
   TempDevicesDir dir;
   writeFile(dir.mPath / "revisions.xml", revisionsFixture(kVendorA));
@@ -208,9 +210,14 @@ BOOST_AUTO_TEST_CASE(SameKeyWithinOneFileIsNoDuplicate) {
   BOOST_TEST(catalog.moduleDuplicateCount() == 0u);
 
   std::string err;
-  auto *device = catalog.resolveDevice(kVendorA, kSharedProductCode, err);
-  BOOST_REQUIRE(device != nullptr);
-  BOOST_TEST(std::string(typeNameOf(device)) == "Rev1");
+  auto *rev1 = catalog.resolveDevice(kVendorA, kSharedProductCode, kSharedRevisionNo, err);
+  BOOST_REQUIRE(rev1 != nullptr);
+  BOOST_TEST(std::string(typeNameOf(rev1)) == "Rev1");
+
+  err.clear();
+  auto *rev2 = catalog.resolveDevice(kVendorA, kSharedProductCode, 0x2u, err);
+  BOOST_REQUIRE(rev2 != nullptr);
+  BOOST_TEST(std::string(typeNameOf(rev2)) == "Rev2");
 
   err.clear();
   auto *module = catalog.resolveModule(kVendorA, kSharedModuleIdent, err);
@@ -239,17 +246,17 @@ BOOST_AUTO_TEST_CASE(FileWithoutVendorIdIsKeyedAsVendorZero) {
   EsiCatalog catalog(dir.mPath.string());
   std::string err;
 
-  auto *good = catalog.resolveDevice(kVendorA, kSharedProductCode, err);
+  auto *good = catalog.resolveDevice(kVendorA, kSharedProductCode, kSharedRevisionNo, err);
   BOOST_REQUIRE(good != nullptr);
   BOOST_TEST(std::string(typeNameOf(good)) == "DeviceA");
 
   err.clear();
-  auto *orphaned = catalog.resolveDevice(kVendorZero, kSharedProductCode, err);
+  auto *orphaned = catalog.resolveDevice(kVendorZero, kSharedProductCode, kSharedRevisionNo, err);
   BOOST_REQUIRE(orphaned != nullptr);
   BOOST_TEST(std::string(typeNameOf(orphaned)) == "Orphan");
 
   err.clear();
-  BOOST_TEST(catalog.resolveDevice(kVendorB, kSharedProductCode, err) == nullptr);
+  BOOST_TEST(catalog.resolveDevice(kVendorB, kSharedProductCode, kSharedRevisionNo, err) == nullptr);
   BOOST_TEST(!err.empty());
 
   err.clear();

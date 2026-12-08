@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Moritz Pflaum - add RevisionNo to device config
  *******************************************************************************/
 
 #pragma once
@@ -27,11 +28,12 @@ namespace forte::eclipse4diac::io::ethercat {
       CIEC_UINT Position;
       CIEC_UDINT VendorId;
       CIEC_UDINT ProductCode;
+      CIEC_UDINT RevisionNo;
 
       CIEC_ECDeviceConfig() = default;
 
       size_t getStructSize() const override {
-        return 4;
+        return 5;
       }
 
       const StringId *elementNames() const override {
@@ -46,6 +48,7 @@ namespace forte::eclipse4diac::io::ethercat {
           case 1: return &Position;
           case 2: return &VendorId;
           case 3: return &ProductCode;
+          case 4: return &RevisionNo;
         }
         return nullptr;
       }
@@ -56,6 +59,7 @@ namespace forte::eclipse4diac::io::ethercat {
           case 1: return &Position;
           case 2: return &VendorId;
           case 3: return &ProductCode;
+          case 4: return &RevisionNo;
         }
         return nullptr;
       }

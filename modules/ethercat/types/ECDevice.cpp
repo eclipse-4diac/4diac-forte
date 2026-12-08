@@ -228,9 +228,9 @@ namespace forte::eclipse4diac::io::ethercat {
       mLastError = "EtherCAT device not found";
       return mLastError.c_str();
     }
-    if (!bus.esiConfigurator().configureDevice(static_cast<TForteUInt32>(Config().VendorId),
-                                               static_cast<TForteUInt32>(Config().ProductCode), device, *this,
-                                               mLastError)) {
+    if (!bus.esiConfigurator().configureDevice(
+            static_cast<TForteUInt32>(Config().VendorId), static_cast<TForteUInt32>(Config().ProductCode),
+            static_cast<TForteUInt32>(Config().RevisionNo), device, *this, mLastError)) {
       return mLastError.c_str();
     }
     return nullptr;
