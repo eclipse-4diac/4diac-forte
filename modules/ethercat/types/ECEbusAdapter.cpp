@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,9 +9,10 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Moritz Pflaum - one adapter type per EtherCAT physics
  *******************************************************************************/
 
-#include "ECBusAdapter.h"
+#include "ECEbusAdapter.h"
 
 #include <array>
 
@@ -54,9 +55,9 @@ namespace forte::eclipse4diac::io::ethercat {
     const auto scmSlaveConfigurationIO = std::array<const TForteUInt8, 0>{};
   } // namespace
 
-  DEFINE_ADAPTER_TYPE(FORTE_ECBusAdapter, "eclipse4diac::io::ethercat::ECBusAdapter"_STRID)
+  DEFINE_ADAPTER_TYPE(FORTE_ECEbusAdapter, "eclipse4diac::io::ethercat::ECEbusAdapter"_STRID)
 
-  FORTE_ECBusAdapter::FORTE_ECBusAdapter(CFBContainer &paContainer,
+  FORTE_ECEbusAdapter::FORTE_ECEbusAdapter(CFBContainer &paContainer,
                                          const SFBInterfaceSpec &paInterfaceSpec,
                                          const forte::StringId paInstanceNameId,
                                          TForteUInt8 paParentAdapterlistID) :
@@ -64,13 +65,13 @@ namespace forte::eclipse4diac::io::ethercat {
           scmSlaveConfigurationIO, paContainer, paInterfaceSpec, paInstanceNameId, paParentAdapterlistID) {
   }
 
-  void FORTE_ECBusAdapter::setInitialValues() {
+  void FORTE_ECEbusAdapter::setInitialValues() {
   }
 
-  FORTE_ECBusAdapter_Plug::FORTE_ECBusAdapter_Plug(forte::StringId paInstanceNameId,
+  FORTE_ECEbusAdapter_Plug::FORTE_ECEbusAdapter_Plug(forte::StringId paInstanceNameId,
                                                    CFBContainer &paContainer,
                                                    TForteUInt8 paParentAdapterlistID) :
-      FORTE_ECBusAdapter(paContainer, scmFBInterfaceSpecPlug, paInstanceNameId, paParentAdapterlistID),
+      FORTE_ECEbusAdapter(paContainer, scmFBInterfaceSpecPlug, paInstanceNameId, paParentAdapterlistID),
       conn_INITO(*this, 0),
       conn_QI(nullptr),
       conn_ControllerId(nullptr),
@@ -78,7 +79,7 @@ namespace forte::eclipse4diac::io::ethercat {
       conn_QO(*this, 0, var_QO) {
   }
 
-  void FORTE_ECBusAdapter_Plug::readInputData(TEventID paEIID) {
+  void FORTE_ECEbusAdapter_Plug::readInputData(TEventID paEIID) {
     if (paEIID == scmEventINITID) {
       readData(0, var_QI, conn_QI);
       readData(1, var_MasterId, conn_ControllerId);
@@ -91,17 +92,17 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void FORTE_ECBusAdapter_Plug::writeOutputData(TEventID paEIID) {
+  void FORTE_ECEbusAdapter_Plug::writeOutputData(TEventID paEIID) {
     if (paEIID == scmEventINITOID) {
       writeData(scmFBInterfaceSpecPlug.getNumDIs() + 0, var_QO, conn_QO);
     }
   }
 
-  CEventConnection *FORTE_ECBusAdapter_Plug::getEOConUnchecked(TPortId paEONum) {
+  CEventConnection *FORTE_ECEbusAdapter_Plug::getEOConUnchecked(TPortId paEONum) {
     return (paEONum == 0) ? &conn_INITO : nullptr;
   }
 
-  CIEC_ANY *FORTE_ECBusAdapter_Plug::getDI(TPortId paDINum) {
+  CIEC_ANY *FORTE_ECEbusAdapter_Plug::getDI(TPortId paDINum) {
     switch (paDINum) {
       case 0: return &var_QI; break;
       case 1: return &var_MasterId; break;
@@ -110,7 +111,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  CDataConnection **FORTE_ECBusAdapter_Plug::getDIConUnchecked(TPortId paDINum) {
+  CDataConnection **FORTE_ECEbusAdapter_Plug::getDIConUnchecked(TPortId paDINum) {
     switch (paDINum) {
       case 0: return &conn_QI; break;
       case 1: return &conn_ControllerId; break;
@@ -119,22 +120,22 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  CDataConnection *FORTE_ECBusAdapter_Plug::getDOConUnchecked(TPortId paDONum) {
+  CDataConnection *FORTE_ECEbusAdapter_Plug::getDOConUnchecked(TPortId paDONum) {
     return (paDONum == 0) ? &conn_QO : nullptr;
   }
 
-  CIEC_ANY *FORTE_ECBusAdapter_Plug::getDO(TPortId paDONum) {
+  CIEC_ANY *FORTE_ECEbusAdapter_Plug::getDO(TPortId paDONum) {
     return (paDONum == 0) ? &var_QO : nullptr;
   }
 
-  FORTE_ECBusAdapter_Socket *FORTE_ECBusAdapter_Plug::getSocket() {
-    return static_cast<FORTE_ECBusAdapter_Socket *>(getPeer());
+  FORTE_ECEbusAdapter_Socket *FORTE_ECEbusAdapter_Plug::getSocket() {
+    return static_cast<FORTE_ECEbusAdapter_Socket *>(getPeer());
   }
 
-  FORTE_ECBusAdapter_Socket::FORTE_ECBusAdapter_Socket(forte::StringId paInstanceNameId,
+  FORTE_ECEbusAdapter_Socket::FORTE_ECEbusAdapter_Socket(forte::StringId paInstanceNameId,
                                                        CFBContainer &paContainer,
                                                        TForteUInt8 paParentAdapterlistID) :
-      FORTE_ECBusAdapter(paContainer, scmFBInterfaceSpecSocket, paInstanceNameId, paParentAdapterlistID),
+      FORTE_ECEbusAdapter(paContainer, scmFBInterfaceSpecSocket, paInstanceNameId, paParentAdapterlistID),
       conn_QO(nullptr),
       conn_INIT(*this, 0),
       conn_QI(*this, 0, var_QI),
@@ -142,7 +143,7 @@ namespace forte::eclipse4diac::io::ethercat {
       conn_Index(*this, 2, var_Index) {
   }
 
-  void FORTE_ECBusAdapter_Socket::readInputData(TEventID paEIID) {
+  void FORTE_ECEbusAdapter_Socket::readInputData(TEventID paEIID) {
     if (paEIID == scmEventINITOID) {
       readData(0, var_QO, conn_QO);
       if (getPeer() != nullptr) {
@@ -151,7 +152,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void FORTE_ECBusAdapter_Socket::writeOutputData(TEventID paEIID) {
+  void FORTE_ECEbusAdapter_Socket::writeOutputData(TEventID paEIID) {
     if (paEIID == scmEventINITID) {
       writeData(scmFBInterfaceSpecSocket.getNumDIs() + 0, var_QI, conn_QI);
       writeData(scmFBInterfaceSpecSocket.getNumDIs() + 1, var_MasterId, conn_ControllerId);
@@ -159,19 +160,19 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  CEventConnection *FORTE_ECBusAdapter_Socket::getEOConUnchecked(TPortId paEONum) {
+  CEventConnection *FORTE_ECEbusAdapter_Socket::getEOConUnchecked(TPortId paEONum) {
     return (paEONum == 0) ? &conn_INIT : nullptr;
   }
 
-  CIEC_ANY *FORTE_ECBusAdapter_Socket::getDI(TPortId paDINum) {
+  CIEC_ANY *FORTE_ECEbusAdapter_Socket::getDI(TPortId paDINum) {
     return (paDINum == 0) ? &var_QO : nullptr;
   }
 
-  CDataConnection **FORTE_ECBusAdapter_Socket::getDIConUnchecked(TPortId paDINum) {
+  CDataConnection **FORTE_ECEbusAdapter_Socket::getDIConUnchecked(TPortId paDINum) {
     return (paDINum == 0) ? &conn_QO : nullptr;
   }
 
-  CDataConnection *FORTE_ECBusAdapter_Socket::getDOConUnchecked(TPortId paDONum) {
+  CDataConnection *FORTE_ECEbusAdapter_Socket::getDOConUnchecked(TPortId paDONum) {
     switch (paDONum) {
       case 0: return &conn_QI; break;
       case 1: return &conn_ControllerId; break;
@@ -180,7 +181,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  CIEC_ANY *FORTE_ECBusAdapter_Socket::getDO(TPortId paDONum) {
+  CIEC_ANY *FORTE_ECEbusAdapter_Socket::getDO(TPortId paDONum) {
     switch (paDONum) {
       case 0: return &var_QI; break;
       case 1: return &var_MasterId; break;

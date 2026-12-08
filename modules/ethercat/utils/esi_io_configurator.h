@@ -22,7 +22,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   class ECDeviceHandler;
   class ECModuleHandler;
-  class FORTE_ECDevice;
+  class FORTE_ECDeviceBase;
   class FORTE_ECModule;
 
   class EsiIoConfigurator {
@@ -32,7 +32,7 @@ namespace forte::eclipse4diac::io::ethercat {
       /** Adds the device's PDOs and entries to its model and allocates the process image; only the first call changes anything. */
       bool configureDevice(uint32_t paProductCode,
                            ECDeviceHandler *paDeviceHandler,
-                           FORTE_ECDevice &paDevice,
+                           FORTE_ECDeviceBase &paDevice,
                            std::string &paErrMsg);
       /** Like configureDevice, but adds the module's PDOs to the model of its parent device. */
       bool configureModule(uint32_t paModuleIdent,
@@ -41,7 +41,7 @@ namespace forte::eclipse4diac::io::ethercat {
                            FORTE_ECModule &paModule,
                            std::string &paErrMsg);
 
-      void mapDeviceIOHandles(ECDeviceHandler *paDeviceHandler, FORTE_ECDevice &paDevice);
+      void mapDeviceIOHandles(ECDeviceHandler *paDeviceHandler, FORTE_ECDeviceBase &paDevice);
       void mapModuleIOHandles(ECModuleHandler *paModuleHandler, FORTE_ECModule &paModule);
 
     private:
