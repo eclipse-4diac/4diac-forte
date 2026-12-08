@@ -203,11 +203,13 @@ namespace forte::eclipse4diac::io::ethercat {
 
   EsiIoConfigurator::EsiIoConfigurator(EsiCatalog &paCatalog) : mCatalog(paCatalog) {}
 
-  bool EsiIoConfigurator::configureDevice(uint32_t paProductCode,
+  bool EsiIoConfigurator::configureDevice(uint32_t paVendorId,
+                                          uint32_t paProductCode,
+                                          uint32_t paRevisionNo,
                                           ECDeviceHandler *paDeviceHandler,
                                           FORTE_ECDevice &paDevice,
                                           std::string &paErrMsg) {
-    TiXmlElement *deviceElement = mCatalog.resolveDevice(paProductCode, paErrMsg);
+    TiXmlElement *deviceElement = mCatalog.resolveDevice(paVendorId, paProductCode, paRevisionNo, paErrMsg);
     if (nullptr == deviceElement) {
       return false;
     }
@@ -254,12 +256,13 @@ namespace forte::eclipse4diac::io::ethercat {
     return true;
   }
 
-  bool EsiIoConfigurator::configureModule(uint32_t paModuleIdent,
+  bool EsiIoConfigurator::configureModule(uint32_t paVendorId,
+                                          uint32_t paModuleIdent,
                                           ECDeviceHandler *paDeviceHandler,
                                           ECModuleHandler *paModuleHandler,
                                           FORTE_ECModule &paModule,
                                           std::string &paErrMsg) {
-    TiXmlElement *moduleElement = mCatalog.resolveModule(paModuleIdent, paErrMsg);
+    TiXmlElement *moduleElement = mCatalog.resolveModule(paVendorId, paModuleIdent, paErrMsg);
     if (nullptr == moduleElement) {
       return false;
     }
@@ -286,7 +289,7 @@ namespace forte::eclipse4diac::io::ethercat {
       return false;
     }
 
-    const std::string &vendorName = mCatalog.vendorForModule(paModuleIdent);
+    const std::string &vendorName = mCatalog.vendorForModule(paVendorId, paModuleIdent);
     const uint32_t slot = paModuleHandler->slot();
     for (EsiPdo &pdo : pdos) {
       pdo.mIndex = static_cast<uint16_t>(pdo.mIndex + model.mSlotPdoInc * slot);

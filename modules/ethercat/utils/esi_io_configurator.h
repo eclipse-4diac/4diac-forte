@@ -30,12 +30,15 @@ namespace forte::eclipse4diac::io::ethercat {
       explicit EsiIoConfigurator(EsiCatalog &paCatalog);
 
       /** Adds the device's PDOs and entries to its model and allocates the process image; only the first call changes anything. */
-      bool configureDevice(uint32_t paProductCode,
+      bool configureDevice(uint32_t paVendorId,
+                           uint32_t paProductCode,
+                           uint32_t paRevisionNo,
                            ECDeviceHandler *paDeviceHandler,
                            FORTE_ECDevice &paDevice,
                            std::string &paErrMsg);
       /** Like configureDevice, but adds the module's PDOs to the model of its parent device. */
-      bool configureModule(uint32_t paModuleIdent,
+      bool configureModule(uint32_t paVendorId,
+                           uint32_t paModuleIdent,
                            ECDeviceHandler *paDeviceHandler,
                            ECModuleHandler *paModuleHandler,
                            FORTE_ECModule &paModule,
