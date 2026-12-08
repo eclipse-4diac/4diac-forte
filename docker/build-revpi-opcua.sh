@@ -59,7 +59,9 @@ if [[ ! -f "$open62541_dir/CMakeLists.txt" ]]; then
 fi
 
 platform="${PLATFORM:-linux/arm64}"
-tag="${TAG:-4diac-forte:revpi-opcua-arm64}"
+arch_slug="${platform#*/}"
+arch_slug="${arch_slug//\//-}"
+tag="${TAG:-4diac-forte:revpi-opcua-${arch_slug}}"
 push_flag=""
 for arg in "$@"; do
   case "$arg" in

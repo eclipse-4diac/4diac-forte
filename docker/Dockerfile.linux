@@ -47,7 +47,8 @@ RUN apt-get update \
         libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 forte \
-    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte
+    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte \
+    && install -d -o forte -g forte -m 0750 /var/lib/forte
 
 COPY --from=build /opt/forte/bin/forte /usr/local/bin/forte
 
