@@ -265,7 +265,7 @@ namespace forte::eclipse4diac::io::ethercat {
         util::CCriticalRegion modelRegion(deviceModel.mMutex);
         deviceModel.mFrozen = true;
 
-        if (deviceModel.mSyncList.size() > 0) {
+        if (!deviceModel.mPdoList.empty() || !deviceModel.mSyncList.empty()) {
           ec_sync_info_t *syncInfo = deviceModel.getSyncs();
           if (ecrt_slave_config_pdos(sc, EC_END, syncInfo)) {
             DEVLOG_ERROR(
