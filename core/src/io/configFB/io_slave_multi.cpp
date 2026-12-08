@@ -61,15 +61,7 @@ namespace forte::io {
   void IOConfigFBMultiSlave::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
     if (BusAdapterIn().INIT() == paEIID) {
       if (BusAdapterIn().var_QI == true) {
-        // Handle initialization event
-        const char *const error = handleInitEvent();
-        QO() = CIEC_BOOL(mInitialized = error == nullptr);
-
-        if (mInitialized) {
-          STATUS() = scmOK;
-        } else {
-          STATUS() = CIEC_WSTRING(error);
-        }
+        initSlave();
 
         if (BusAdapterOut().getPeer() != nullptr) {
           // Initialize next slave
@@ -95,10 +87,7 @@ namespace forte::io {
           sendAdapterEvent(BusAdapterIn(), IOConfigFBMultiAdapter::scmEventINITOID, paECET);
         }
       } else {
-        deInit();
-
-        QO() = false_BOOL;
-        STATUS() = scmStopped;
+        deInitSlave();
 
         if (BusAdapterOut().getPeer() != nullptr) {
           // DeInit next slave
@@ -134,6 +123,30 @@ namespace forte::io {
 
       sendOutputEvent(scmEventMAPOID, paECET);
     }
+  }
+
+  bool IOConfigFBMultiSlave::initSlave() {
+    const char *const error = handleInitEvent();
+    QO() = CIEC_BOOL(mInitialized = error == nullptr);
+
+    if (mInitialized) {
+      STATUS() = scmOK;
+    } else {
+      STATUS() = CIEC_WSTRING(error);
+    }
+    return mInitialized;
+  }
+
+  void IOConfigFBMultiSlave::deInitSlave() {
+    if (mMaster != nullptr) {
+      // A slave without master was never initialized, and deInit() would need the master's controller.
+      deInit();
+    }
+    mInitialized = false;
+    mMaster = nullptr;
+
+    QO() = false_BOOL;
+    STATUS() = scmStopped;
   }
 
   void IOConfigFBMultiSlave::initHandle(IODeviceController::HandleDescriptor &paHandleDescriptor) {

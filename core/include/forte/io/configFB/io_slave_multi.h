@@ -68,6 +68,16 @@ namespace forte::io {
 
       void executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) override;
 
+      /*! @brief Initializes this slave with the configuration from BusAdapterIn and sets QO and STATUS.
+       *
+       * For slaves with more than one plug, which forward INIT and INITO themselves.
+       * @return the new value of QO
+       */
+      bool initSlave();
+
+      //! Deinitializes this slave and sets QO and STATUS; counterpart of initSlave().
+      void deInitSlave();
+
       IODeviceMultiController &getController() {
         return (*static_cast<IODeviceMultiController *>(mMaster->getDeviceController()));
       }

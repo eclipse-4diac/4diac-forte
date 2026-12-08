@@ -30,7 +30,7 @@ namespace forte::eclipse4diac::io::ethercat {
   /*! @brief Configuration FB of one EtherCAT device (one entry of the bus) without its adapter pins.
    *
    * The derived types differ only in the port types of their adapters: ECDevice (ECEthIn, ECEthOut),
-   * ECEbusCoupler (ECEthIn, ECEbusOut) and ECTerminal (ECEbusIn, ECEbusOut).
+   * ECEbusCoupler (ECEthIn, ECEbusOut, ECEthOut) and ECTerminal (ECEbusIn, ECEbusOut).
    */
   class FORTE_ECDeviceBase : public CGenFunctionBlock<forte::io::IOConfigFBMultiSlave>, public ECBusDeviceHandler::Delegate {
     public:
