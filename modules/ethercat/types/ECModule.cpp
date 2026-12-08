@@ -24,8 +24,8 @@ using namespace forte::literals;
 
 namespace forte::eclipse4diac::io::ethercat {
   namespace {
-    const auto cSocketNameIds = std::array{"ModuleAdapterIn"_STRID};
-    const auto cPlugNameIds = std::array{"ModuleAdapterOut"_STRID};
+    const auto cSocketNameIds = std::array{"ECSlotIn"_STRID};
+    const auto cPlugNameIds = std::array{"ECSlotOut"_STRID};
     const auto cEventInputNameIds = std::array{"MAP"_STRID};
     const auto cEventOutputNameIds = std::array{"MAPO"_STRID, "IND"_STRID};
     const auto cEventInputTypeIds = std::array{"Event"_STRID};
@@ -49,8 +49,8 @@ namespace forte::eclipse4diac::io::ethercat {
       conn_Config(nullptr),
       conn_QO(*this, 0, var_QO),
       conn_STATUS(*this, 1, var_STATUS),    
-      var_ModuleAdapterIn("ModuleAdapterIn"_STRID, *this, 0),
-      var_ModuleAdapterOut("ModuleAdapterOut"_STRID, *this, 1) {
+      var_ECSlotIn("ECSlotIn"_STRID, *this, 0),
+      var_ECSlotOut("ECSlotOut"_STRID, *this, 1) {
   }
 
   FORTE_ECModule::~FORTE_ECModule() {
@@ -136,7 +136,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   forte::IPlugPin *FORTE_ECModule::getPlugPinUnchecked(const size_t paIndex) {
     switch (paIndex) {
-      case 0: return &var_ModuleAdapterOut;
+      case 0: return &var_ECSlotOut;
       default: break;
     }
     return nullptr;
@@ -144,7 +144,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   forte::ISocketPin *FORTE_ECModule::getSocketPinUnchecked(const size_t paIndex) {
     switch (paIndex) {
-      case 0: return &var_ModuleAdapterIn;
+      case 0: return &var_ECSlotIn;
       default: break;
     }
     return nullptr;

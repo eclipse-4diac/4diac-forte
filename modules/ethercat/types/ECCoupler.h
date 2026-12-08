@@ -14,6 +14,7 @@
 #pragma once
 
 #include "ECDevice.h"
+#include "ECSlotAdapter.h"
 
 namespace forte::eclipse4diac::io::ethercat {
 
@@ -34,10 +35,10 @@ namespace forte::eclipse4diac::io::ethercat {
 
       void forwardInitConfirmation(CEventChainExecutionThread *const paECET);
 
-      forte::CPlugPin<FORTE_ECBusAdapter_Plug> var_ModuleAdapterOut;
+      forte::CPlugPin<FORTE_ECSlotAdapter_Plug> var_ECSlotOut;
 
-      FORTE_ECBusAdapter &ModuleAdapterOut() {
-        return (*static_cast<FORTE_ECBusAdapter *>(getPlugPinUnchecked(1)->getAdapterBlock()));
+      FORTE_ECSlotAdapter &ECSlotOut() {
+        return (*static_cast<FORTE_ECSlotAdapter *>(getPlugPinUnchecked(1)->getAdapterBlock()));
       }
   };
 

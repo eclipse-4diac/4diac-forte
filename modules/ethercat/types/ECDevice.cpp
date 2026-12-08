@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Moritz Pflaum - adapter types per EtherCAT physics
  *******************************************************************************/
 
 #include "ECDevice.h"
@@ -24,8 +25,8 @@ using namespace forte::literals;
 
 namespace forte::eclipse4diac::io::ethercat {
   namespace {
-    const auto cSocketNameIds = std::array{"BusAdapterIn"_STRID};
-    const auto cPlugNameIds = std::array{"BusAdapterOut"_STRID};
+    const auto cDeviceSocketNames = std::array{"ECEthIn"_STRID};
+    const auto cDevicePlugNames = std::array{"ECEthOut"_STRID};
 
     const auto cEventInputNameIds = std::array{"MAP"_STRID};
     const auto cEventOutputNameIds = std::array{"MAPO"_STRID, "IND"_STRID};
@@ -36,10 +37,35 @@ namespace forte::eclipse4diac::io::ethercat {
 
   DEFINE_GENERIC_FIRMWARE_FB(FORTE_ECDevice, "eclipse4diac::io::ethercat::GEN_ECDevice"_STRID)
 
-  const TForteUInt8 FORTE_ECDevice::scmSlaveConfigurationIO[] = {};
-  const TForteUInt8 FORTE_ECDevice::scmSlaveConfigurationIONum = 0;
-
   FORTE_ECDevice::FORTE_ECDevice(const forte::StringId paInstanceNameId,
+                                 CFBContainer &paContainer,
+                                 ECBusDeviceHandler::DeviceType paDeviceType) :
+      FORTE_ECDeviceBase(paInstanceNameId, paContainer, paDeviceType),
+      var_ECEthIn("ECEthIn"_STRID, *this, 0),
+      var_ECEthOut("ECEthOut"_STRID, *this, 1) {
+  }
+
+  bool FORTE_ECDevice::createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) {
+    if (!FORTE_ECDeviceBase::createInterfaceSpec(paConfigString, paInterfaceSpec)) {
+      return false;
+    }
+    paInterfaceSpec.mSocketNames = cDeviceSocketNames;
+    paInterfaceSpec.mPlugNames = cDevicePlugNames;
+    return true;
+  }
+
+  forte::IPlugPin *FORTE_ECDevice::getPlugPinUnchecked(const size_t paIndex) {
+    return (paIndex == 0) ? &var_ECEthOut : nullptr;
+  }
+
+  forte::ISocketPin *FORTE_ECDevice::getSocketPinUnchecked(const size_t paIndex) {
+    return (paIndex == 0) ? &var_ECEthIn : nullptr;
+  }
+
+  const TForteUInt8 FORTE_ECDeviceBase::scmSlaveConfigurationIO[] = {};
+  const TForteUInt8 FORTE_ECDeviceBase::scmSlaveConfigurationIONum = 0;
+
+  FORTE_ECDeviceBase::FORTE_ECDeviceBase(const forte::StringId paInstanceNameId,
                                  CFBContainer &paContainer,
                                  ECBusDeviceHandler::DeviceType paDeviceType) :
       CGenFunctionBlock<forte::io::IOConfigFBMultiSlave>(paContainer,
@@ -52,12 +78,10 @@ namespace forte::eclipse4diac::io::ethercat {
       conn_QI(nullptr),
       conn_Config(nullptr),
       conn_QO(*this, 0, var_QO),
-      conn_STATUS(*this, 1, var_STATUS),
-      var_BusAdapterIn("BusAdapterIn"_STRID, *this, 0),
-      var_BusAdapterOut("BusAdapterOut"_STRID, *this, 1) {
+      conn_STATUS(*this, 1, var_STATUS) {
   }
 
-  FORTE_ECDevice::~FORTE_ECDevice() {
+  FORTE_ECDeviceBase::~FORTE_ECDeviceBase() {
     const size_t numDIs = getFBInterfaceSpec().getNumDIs();
     const size_t genOffset = getGenDIOffset();
     const size_t safeGenDINums = (numDIs > genOffset) ? (numDIs - genOffset) : 0;
@@ -66,7 +90,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void FORTE_ECDevice::readInputData(const TEventID paEIID) {
+  void FORTE_ECDeviceBase::readInputData(const TEventID paEIID) {
     if (paEIID == scmEventMAPID) {
       readData(0, var_QI, conn_QI);
       readData(1, var_Config, conn_Config);
@@ -76,7 +100,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void FORTE_ECDevice::writeOutputData(const TEventID paEIID) {
+  void FORTE_ECDeviceBase::writeOutputData(const TEventID paEIID) {
     const size_t numDIs = getFBInterfaceSpec().getNumDIs();
     switch (paEIID) {
       case scmEventMAPOID: {
@@ -92,15 +116,15 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  CIEC_ANY *FORTE_ECDevice::mappingDi(const TPortId paRelativeIndex) {
+  CIEC_ANY *FORTE_ECDeviceBase::mappingDi(const TPortId paRelativeIndex) {
     return getDI(static_cast<TPortId>(getGenDIOffset() + paRelativeIndex));
   }
 
-  void FORTE_ECDevice::registerMappedHandle(forte::io::IODeviceController::HandleDescriptor &paDesc) {
+  void FORTE_ECDeviceBase::registerMappedHandle(forte::io::IODeviceController::HandleDescriptor &paDesc) {
     initHandle(paDesc);
   }
 
-  CIEC_ANY *FORTE_ECDevice::getDI(const TPortId paIndex) {
+  CIEC_ANY *FORTE_ECDeviceBase::getDI(const TPortId paIndex) {
     switch (paIndex) {
       case 0: return &var_QI;
       case 1: return &var_Config;
@@ -108,7 +132,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  CIEC_ANY *FORTE_ECDevice::getDO(const TPortId paIndex) {
+  CIEC_ANY *FORTE_ECDeviceBase::getDO(const TPortId paIndex) {
     switch (paIndex) {
       case 0: return &var_QO;
       case 1: return &var_STATUS;
@@ -116,7 +140,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  CEventConnection *FORTE_ECDevice::getEOConUnchecked(const TPortId paIndex) {
+  CEventConnection *FORTE_ECDeviceBase::getEOConUnchecked(const TPortId paIndex) {
     switch (paIndex) {
       case 0: return &conn_MAPO;
       case 1: return &conn_IND;
@@ -124,7 +148,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  CDataConnection **FORTE_ECDevice::getDIConUnchecked(const TPortId paIndex) {
+  CDataConnection **FORTE_ECDeviceBase::getDIConUnchecked(const TPortId paIndex) {
     switch (paIndex) {
       case 0: return &conn_QI;
       case 1: return &conn_Config;
@@ -132,7 +156,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  CDataConnection *FORTE_ECDevice::getDOConUnchecked(const TPortId paIndex) {
+  CDataConnection *FORTE_ECDeviceBase::getDOConUnchecked(const TPortId paIndex) {
     switch (paIndex) {
       case 0: return &conn_QO;
       case 1: return &conn_STATUS;
@@ -140,15 +164,8 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  forte::IPlugPin *FORTE_ECDevice::getPlugPinUnchecked(const size_t paIndex) {
-    return (paIndex == 0) ? &var_BusAdapterOut : nullptr;
-  }
 
-  forte::ISocketPin *FORTE_ECDevice::getSocketPinUnchecked(const size_t paIndex) {
-    return (paIndex == 0) ? &var_BusAdapterIn : nullptr;
-  }
-
-  void FORTE_ECDevice::createGenInputData() {
+  void FORTE_ECDeviceBase::createGenInputData() {
     const size_t n = getGenDINums();
     mGenDIs = std::make_unique<CIEC_ANY *[]>(n);
     for (size_t i = 0; i < n; ++i) {
@@ -156,7 +173,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  bool FORTE_ECDevice::createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) {
+  bool FORTE_ECDeviceBase::createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) {
     std::string tempstring(paConfigString);
     const char *sParamA = nullptr;
     const char *sParamB = nullptr;
@@ -180,12 +197,11 @@ namespace forte::eclipse4diac::io::ethercat {
     paInterfaceSpec.mEITypeNames = cEventInputTypeIds;
     paInterfaceSpec.mEONames = cEventOutputNameIds;
     paInterfaceSpec.mEOTypeNames = cEventOutputTypeIds;
-    paInterfaceSpec.mSocketNames = cSocketNameIds;
-    paInterfaceSpec.mPlugNames = cPlugNameIds;
+    // Adapter pin names are set by each derived type (ECDevice / ECTerminal / ECEbusCoupler).
     return true;
   }
 
-  void FORTE_ECDevice::configureDIDOs(const char *paDIConfigString,
+  void FORTE_ECDeviceBase::configureDIDOs(const char *paDIConfigString,
                                      const char *paDOConfigString,
                                      SFBInterfaceSpec &paInterfaceSpec) {
     mDiNames.clear();
@@ -207,7 +223,7 @@ namespace forte::eclipse4diac::io::ethercat {
     paInterfaceSpec.mDONames = mDoNames;
   }
 
-  bool FORTE_ECDevice::createSlaveHandler() {
+  bool FORTE_ECDeviceBase::createSlaveHandler() {
     auto &bus = *static_cast<ECBusHandler *>(&getController());
     auto *handler = new ECDeviceHandler(bus, ECBusDeviceHandler::DeviceType::ECDevice, mIndex);
     ECDeviceHandler::Config cfg{};
@@ -221,7 +237,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return true;
   }
 
-  const char *FORTE_ECDevice::init() {
+  const char *FORTE_ECDeviceBase::init() {
     auto &bus = *static_cast<ECBusHandler *>(&getController());
     auto *device = static_cast<ECDeviceHandler *>(bus.getDevice(mIndex));
     if (nullptr == device) {
@@ -235,7 +251,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  void FORTE_ECDevice::deInit() { 
+  void FORTE_ECDeviceBase::deInit() { 
     auto &bus = *static_cast<ECBusHandler *>(&getController()); 
     ECBusDeviceHandler *device = bus.getDevice(mIndex);
     if (device != nullptr && device->mDelegate == this) {
@@ -243,7 +259,7 @@ namespace forte::eclipse4diac::io::ethercat {
     }
   }
 
-  void FORTE_ECDevice::initHandles() {
+  void FORTE_ECDeviceBase::initHandles() {
     if (!QI()) {
       return;
     }
@@ -255,7 +271,7 @@ namespace forte::eclipse4diac::io::ethercat {
     bus.esiConfigurator().mapDeviceIOHandles(device, *this);
   }
 
-  void FORTE_ECDevice::onDeviceStatus(ECBusDeviceHandler::DeviceStatus paStatus, ECBusDeviceHandler::DeviceStatus) {
+  void FORTE_ECDeviceBase::onDeviceStatus(ECBusDeviceHandler::DeviceStatus paStatus, ECBusDeviceHandler::DeviceStatus) {
     switch (paStatus) {
       case ECBusDeviceHandler::OK: STATUS() = scmOK; break;
       case ECBusDeviceHandler::Error: STATUS() = u"Error"_WSTRING; break;
@@ -265,7 +281,7 @@ namespace forte::eclipse4diac::io::ethercat {
     sendOutputEvent(scmEventINDID, getEventChainExecutor());
   }
 
-  void FORTE_ECDevice::onDeviceDestroy() {
+  void FORTE_ECDeviceBase::onDeviceDestroy() {
     deInit();
     QO() = false_BOOL;
     STATUS() = u"Device destroyed"_WSTRING;

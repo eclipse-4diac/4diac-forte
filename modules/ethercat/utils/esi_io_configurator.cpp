@@ -205,7 +205,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
   bool EsiIoConfigurator::configureDevice(uint32_t paProductCode,
                                           ECDeviceHandler *paDeviceHandler,
-                                          FORTE_ECDevice &paDevice,
+                                          FORTE_ECDeviceBase &paDevice,
                                           std::string &paErrMsg) {
     TiXmlElement *deviceElement = mCatalog.resolveDevice(paProductCode, paErrMsg);
     if (nullptr == deviceElement) {
@@ -303,7 +303,7 @@ namespace forte::eclipse4diac::io::ethercat {
     return true;
   }
 
-  void EsiIoConfigurator::mapDeviceIOHandles(ECDeviceHandler *paDeviceHandler, FORTE_ECDevice &paDevice) {
+  void EsiIoConfigurator::mapDeviceIOHandles(ECDeviceHandler *paDeviceHandler, FORTE_ECDeviceBase &paDevice) {
     mapProcessDataEntries(*paDeviceHandler, paDevice);
   }
 

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,11 +9,12 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Moritz Pflaum - adapter types per EtherCAT physics
  *******************************************************************************/
 
 #pragma once
 
-#include "ECBusAdapter.h"
+#include "ECEthAdapter.h"
 #include "../structs/ECDeviceConfig.h"
 #include "../device/bus_device_handler.h"
 #include "forte/adapter.h"
@@ -26,14 +27,17 @@
 
 namespace forte::eclipse4diac::io::ethercat {
 
-  class FORTE_ECDevice : public CGenFunctionBlock<forte::io::IOConfigFBMultiSlave>, public ECBusDeviceHandler::Delegate {
-      DECLARE_GENERIC_FIRMWARE_FB(FORTE_ECDevice)
-
+  /*! @brief Configuration FB of one EtherCAT device (one entry of the bus) without its adapter pins.
+   *
+   * The derived types differ only in the port types of their adapters: ECDevice (ECEthIn, ECEthOut),
+   * ECEbusCoupler (ECEthIn, ECEbusOut) and ECTerminal (ECEbusIn, ECEbusOut).
+   */
+  class FORTE_ECDeviceBase : public CGenFunctionBlock<forte::io::IOConfigFBMultiSlave>, public ECBusDeviceHandler::Delegate {
     public:
-      FORTE_ECDevice(forte::StringId paInstanceNameId,
-                    CFBContainer &paContainer,
-                    ECBusDeviceHandler::DeviceType paDeviceType = ECBusDeviceHandler::DeviceType::ECDevice);
-      ~FORTE_ECDevice() override;
+      FORTE_ECDeviceBase(forte::StringId paInstanceNameId,
+                         CFBContainer &paContainer,
+                         ECBusDeviceHandler::DeviceType paDeviceType);
+      ~FORTE_ECDeviceBase() override;
 
       void onDeviceStatus(ECBusDeviceHandler::DeviceStatus paStatus, ECBusDeviceHandler::DeviceStatus paOldStatus) override;
       void onDeviceDestroy() override;
@@ -79,9 +83,6 @@ namespace forte::eclipse4diac::io::ethercat {
       CDataConnection **getDIConUnchecked(TPortId paIndex) override;
       CDataConnection *getDOConUnchecked(TPortId paIndex) override;
 
-      forte::IPlugPin *getPlugPinUnchecked(size_t paIndex) override;
-      forte::ISocketPin *getSocketPinUnchecked(size_t paIndex) override;
-
       CIEC_BOOL var_QI;
       CIEC_ECDeviceConfig var_Config;
       CIEC_BOOL var_QO;
@@ -95,9 +96,6 @@ namespace forte::eclipse4diac::io::ethercat {
 
       COutDataConnection<CIEC_BOOL> conn_QO;
       COutDataConnection<CIEC_WSTRING> conn_STATUS;
-
-      forte::CSocketPin<FORTE_ECBusAdapter_Socket> var_BusAdapterIn;
-      forte::CPlugPin<FORTE_ECBusAdapter_Plug> var_BusAdapterOut;
 
       std::unique_ptr<CIEC_ANY *[]> mGenDIs;
 
@@ -114,6 +112,25 @@ namespace forte::eclipse4diac::io::ethercat {
       size_t mNumInPdus{};
       size_t mNumOutPdus{};
       std::string mLastError;
+  };
+
+  //! EtherCAT device with RJ45 ports (Ethernet): ECEthIn, ECEthOut.
+  class FORTE_ECDevice : public FORTE_ECDeviceBase {
+      DECLARE_GENERIC_FIRMWARE_FB(FORTE_ECDevice)
+
+    public:
+      FORTE_ECDevice(forte::StringId paInstanceNameId,
+                     CFBContainer &paContainer,
+                     ECBusDeviceHandler::DeviceType paDeviceType = ECBusDeviceHandler::DeviceType::ECDevice);
+
+    protected:
+      bool createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) override;
+
+      forte::IPlugPin *getPlugPinUnchecked(size_t paIndex) override;
+      forte::ISocketPin *getSocketPinUnchecked(size_t paIndex) override;
+
+      forte::CSocketPin<FORTE_ECEthAdapter_Socket> var_ECEthIn;
+      forte::CPlugPin<FORTE_ECEthAdapter_Plug> var_ECEthOut;
   };
 
 } // namespace forte::eclipse4diac::io::ethercat
