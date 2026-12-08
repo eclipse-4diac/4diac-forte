@@ -20,7 +20,7 @@ using namespace forte::literals;
 namespace forte::eclipse4diac::io::ethercat {
 
   DEFINE_FIRMWARE_FB(FORTE_ECController, "eclipse4diac::io::ethercat::ECController"_STRID,
-                     "v2:SHA3-512:zdg7DeWvo5613AFG13T0n485ZdrDL9FBrnCW3_pjeBIh7Imn522te-wa85a-yODs2Hb5ClODMYi-r23BwH_ZiA==")
+                     "v2:SHA3-512:XHTbRNB_tM6gK_sK-9kKITzj8bfxf2A3kCOpPUvImTS2-fgRUhQxj-U35sq9gTb4AIEMoB12LaK7_aJWVillaQ==")
 
   namespace {
     const auto cDataInputNames = std::array{"QI"_STRID, "Enable"_STRID, "ControllerId"_STRID, "UpdateInterval"_STRID};
@@ -29,7 +29,7 @@ namespace forte::eclipse4diac::io::ethercat {
     const auto cEventInputTypeIds = std::array{"Event"_STRID, "Event"_STRID};
     const auto cEventOutputNames = std::array{"INITO"_STRID, "CNF"_STRID, "IND"_STRID};
     const auto cEventOutputTypeIds = std::array{"Event"_STRID, "Event"_STRID, "EVENT"_STRID};
-    const auto cPlugNameIds = std::array{"BusAdapterOut"_STRID};
+    const auto cPlugNameIds = std::array{"ECEthOut"_STRID};
 
     const SFBInterfaceSpec cFBInterfaceSpec = {
       .mEINames = cEventInputNames,
@@ -59,7 +59,7 @@ namespace forte::eclipse4diac::io::ethercat {
       conn_UpdateInterval(nullptr),
       conn_QO(*this, 0, var_QO),
       conn_STATUS(*this, 1, var_STATUS),
-      var_BusAdapterOut("BusAdapterOut"_STRID, *this, 0) {
+      var_ECEthOut("ECEthOut"_STRID, *this, 0) {
   };
 
   void FORTE_ECController::setInitialValues() {
@@ -143,7 +143,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   forte::IPlugPin *FORTE_ECController::getPlugPinUnchecked(size_t paIndex) {
-    return (paIndex == 0) ? &var_BusAdapterOut : nullptr;
+    return (paIndex == 0) ? &var_ECEthOut : nullptr;
   }
 
   forte::io::IODeviceController *FORTE_ECController::createDeviceController(CDeviceExecution &paDeviceExecution) {
@@ -160,7 +160,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void FORTE_ECController::onStartup(CEventChainExecutionThread *const paECET) {
-    var_BusAdapterOut->var_Index = 0_UINT;
+    var_ECEthOut->var_Index = 0_UINT;
     IOConfigFBMultiMaster::onStartup(paECET);
   }
 

@@ -13,7 +13,7 @@
 
 #pragma once
 
-#include "ECBusAdapter.h"
+#include "ECSlotAdapter.h"
 #include "../structs/ECModuleConfig.h"
 #include "../device/bus_device_handler.h"
 #include "forte/adapter.h"
@@ -69,12 +69,12 @@ namespace forte::eclipse4diac::io::ethercat {
         return 2;
       }
 
-      FORTE_ECBusAdapter &ModuleAdapterOut() {
-        return (*static_cast<FORTE_ECBusAdapter *>(getPlugPinUnchecked(0)->getAdapterBlock()));
+      FORTE_ECSlotAdapter &ECSlotOut() {
+        return (*static_cast<FORTE_ECSlotAdapter *>(getPlugPinUnchecked(0)->getAdapterBlock()));
       }
 
-      FORTE_ECBusAdapter &ModuleAdapterIn() {
-        return (*static_cast<FORTE_ECBusAdapter *>(getSocketPinUnchecked(0)->getAdapterBlock()));
+      FORTE_ECSlotAdapter &ECSlotIn() {
+        return (*static_cast<FORTE_ECSlotAdapter *>(getSocketPinUnchecked(0)->getAdapterBlock()));
       }
 
       void createGenInputData() override;
@@ -103,8 +103,8 @@ namespace forte::eclipse4diac::io::ethercat {
       COutDataConnection<CIEC_BOOL> conn_QO;
       COutDataConnection<CIEC_WSTRING> conn_STATUS;
    
-      forte::CSocketPin<FORTE_ECBusAdapter_Socket> var_ModuleAdapterIn;
-      forte::CPlugPin<FORTE_ECBusAdapter_Plug> var_ModuleAdapterOut;
+      forte::CSocketPin<FORTE_ECSlotAdapter_Socket> var_ECSlotIn;
+      forte::CPlugPin<FORTE_ECSlotAdapter_Plug> var_ECSlotOut;
 
       std::unique_ptr<CIEC_ANY *[]> mGenDIs;
 

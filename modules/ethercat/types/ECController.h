@@ -18,7 +18,7 @@
 #include "forte/datatypes/forte_uint.h"
 #include "forte/datatypes/forte_wstring.h"
 #include "forte/datatypes/forte_time.h"
-#include "ECBusAdapter.h"
+#include "ECEthAdapter.h"
 
 namespace forte::eclipse4diac::io::ethercat {
 
@@ -31,7 +31,7 @@ namespace forte::eclipse4diac::io::ethercat {
       static const TEventID scmEventINITO = 0;
       static const TEventID scmEventCNF = 1;
       static const TEventID scmEventIND = 2;
-      static const int scmBusAdapterOutAdpNum = 0;
+      static const int scmECEthOutAdpNum = 0;
 
       void readInputData(TEventID paEIID) override;
       void writeOutputData(TEventID paEIID) override;
@@ -74,7 +74,7 @@ namespace forte::eclipse4diac::io::ethercat {
       CIEC_ANY *getDI(size_t) override;
       CIEC_ANY *getDO(size_t) override;
 
-      forte::CPlugPin<FORTE_ECBusAdapter_Plug> var_BusAdapterOut;
+      forte::CPlugPin<FORTE_ECEthAdapter_Plug> var_ECEthOut;
 
       CEventConnection *getEOConUnchecked(TPortId) override;
       CDataConnection **getDIConUnchecked(TPortId) override;

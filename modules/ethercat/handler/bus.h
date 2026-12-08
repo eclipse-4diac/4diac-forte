@@ -78,6 +78,15 @@ namespace forte::eclipse4diac::io::ethercat {
 
       ECDeviceHandler *getParentDevice(ECBusDeviceHandler *paDevice);
 
+      /*! @brief Index for the first device of another branch of the bus (e.g. behind X2 of an EK1100).
+       *
+       * One above the highest index of the registered devices; modules ((coupler + 1) * 100 + n) are skipped.
+       */
+      static size_t nextFreeDeviceIndex(const std::vector<ECBusDeviceHandler *> &paDevices);
+      size_t nextFreeDeviceIndex() const {
+        return nextFreeDeviceIndex(mDevices);
+      }
+
       EsiCatalog &esiCatalog();
       const EsiCatalog &esiCatalog() const;
       EsiIoConfigurator &esiConfigurator();

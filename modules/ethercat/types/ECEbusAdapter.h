@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Moritz Pflaum - one adapter type per EtherCAT physics
  *******************************************************************************/
 
 #pragma once
@@ -18,8 +19,9 @@
 
 namespace forte::eclipse4diac::io::ethercat {
 
-  class FORTE_ECBusAdapter : public forte::io::IOConfigFBMultiAdapter {
-    DECLARE_ADAPTER_TYPE(FORTE_ECBusAdapter)
+  //! E-Bus behind a terminal-bus coupler (e.g. EK1100) to its terminals (e.g. EL1008). Adapters of different physics cannot be connected.
+  class FORTE_ECEbusAdapter : public forte::io::IOConfigFBMultiAdapter {
+    DECLARE_ADAPTER_TYPE(FORTE_ECEbusAdapter)
 
     public:
       static const TEventID scmEventINITOID = 0;
@@ -33,7 +35,7 @@ namespace forte::eclipse4diac::io::ethercat {
         return getParentAdapterListEventID() + scmEventINITID;
       }
 
-      ~FORTE_ECBusAdapter() override = default;
+      ~FORTE_ECEbusAdapter() override = default;
 
       void setInitialValues() override;
 
@@ -42,20 +44,20 @@ namespace forte::eclipse4diac::io::ethercat {
       }
 
     protected:
-      FORTE_ECBusAdapter(CFBContainer &paContainer,
+      FORTE_ECEbusAdapter(CFBContainer &paContainer,
                          const SFBInterfaceSpec &paInterfaceSpec,
                          const forte::StringId paInstanceNameId,
                          TForteUInt8 paParentAdapterlistID);
   };
 
-  class FORTE_ECBusAdapter_Socket;
+  class FORTE_ECEbusAdapter_Socket;
 
-  class FORTE_ECBusAdapter_Plug final : public FORTE_ECBusAdapter {
+  class FORTE_ECEbusAdapter_Plug final : public FORTE_ECEbusAdapter {
     public:
-      FORTE_ECBusAdapter_Plug(forte::StringId paInstanceNameId,
+      FORTE_ECEbusAdapter_Plug(forte::StringId paInstanceNameId,
                               CFBContainer &paContainer,
                               TForteUInt8 paParentAdapterlistID);
-      ~FORTE_ECBusAdapter_Plug() override = default;
+      ~FORTE_ECEbusAdapter_Plug() override = default;
 
       void readInputData(TEventID paEIID) override;
       void writeOutputData(TEventID paEIID) override;
@@ -76,15 +78,15 @@ namespace forte::eclipse4diac::io::ethercat {
       CIEC_ANY *getDO(TPortId paDONum) override;
 
     private:
-      FORTE_ECBusAdapter_Socket *getSocket();
+      FORTE_ECEbusAdapter_Socket *getSocket();
   };
 
-  class FORTE_ECBusAdapter_Socket final : public FORTE_ECBusAdapter {
+  class FORTE_ECEbusAdapter_Socket final : public FORTE_ECEbusAdapter {
     public:
-      FORTE_ECBusAdapter_Socket(forte::StringId paInstanceNameId,
+      FORTE_ECEbusAdapter_Socket(forte::StringId paInstanceNameId,
                                 CFBContainer &paContainer,
                                 TForteUInt8 paParentAdapterlistID);
-      ~FORTE_ECBusAdapter_Socket() override = default;
+      ~FORTE_ECEbusAdapter_Socket() override = default;
 
       void readInputData(TEventID paEIID) override;
       void writeOutputData(TEventID paEIID) override;
@@ -105,8 +107,8 @@ namespace forte::eclipse4diac::io::ethercat {
       CIEC_ANY *getDO(TPortId paDONum) override;
 
     private:
-      FORTE_ECBusAdapter_Plug *getPlug() {
-        return static_cast<FORTE_ECBusAdapter_Plug *>(getPeer());
+      FORTE_ECEbusAdapter_Plug *getPlug() {
+        return static_cast<FORTE_ECEbusAdapter_Plug *>(getPeer());
       }
   };
 }

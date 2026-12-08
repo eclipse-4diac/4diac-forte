@@ -21,14 +21,14 @@ using namespace forte::literals;
 
 namespace forte::eclipse4diac::io::ethercat {
   namespace {
-    const auto cCouplerPlugNames = std::array{"BusAdapterOut"_STRID, "ModuleAdapterOut"_STRID};
+    const auto cCouplerPlugNames = std::array{"ECEthOut"_STRID, "ECSlotOut"_STRID};
   } // namespace
 
   DEFINE_FIRMWARE_FB(FORTE_ECCoupler, "eclipse4diac::io::ethercat::ECCoupler"_STRID)
 
   FORTE_ECCoupler::FORTE_ECCoupler(forte::StringId paInstanceNameId, CFBContainer &paContainer) :
       FORTE_ECDevice(paInstanceNameId, paContainer, ECBusDeviceHandler::DeviceType::ECCoupler),
-      var_ModuleAdapterOut("ModuleAdapterOut"_STRID, *this, 2) {
+      var_ECSlotOut("ECSlotOut"_STRID, *this, 2) {
   }
 
   bool FORTE_ECCoupler::createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) {
@@ -42,11 +42,11 @@ namespace forte::eclipse4diac::io::ethercat {
   void FORTE_ECCoupler::executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) {
     if (BusAdapterIn().INIT() == paEIID) {
       if(BusAdapterIn().var_QI == true) {
-        if(var_ModuleAdapterOut.getAdapterBlock()->getPeer() != nullptr) {
-          var_ModuleAdapterOut->var_QI = true_BOOL;
-          var_ModuleAdapterOut->var_Index = CIEC_UINT((static_cast<TForteUInt16>(var_BusAdapterIn->var_Index) + 1) * 100);
-          var_ModuleAdapterOut->var_MasterId = var_BusAdapterIn->var_MasterId;
-          sendAdapterEvent(*var_ModuleAdapterOut, FORTE_ECBusAdapter::scmEventINITID, paECET);
+        if(var_ECSlotOut.getAdapterBlock()->getPeer() != nullptr) {
+          var_ECSlotOut->var_QI = true_BOOL;
+          var_ECSlotOut->var_Index = CIEC_UINT((static_cast<TForteUInt16>(var_ECEthIn->var_Index) + 1) * 100);
+          var_ECSlotOut->var_MasterId = var_ECEthIn->var_MasterId;
+          sendAdapterEvent(*var_ECSlotOut, FORTE_ECSlotAdapter::scmEventINITID, paECET);
         }    
       }
     }
@@ -56,20 +56,20 @@ namespace forte::eclipse4diac::io::ethercat {
 
   void FORTE_ECCoupler::forwardInitConfirmation(CEventChainExecutionThread *const paECET) {
     CIEC_BOOL combinedQO = QO();
-    if(var_BusAdapterOut.getAdapterBlock()->getPeer() != nullptr) {
-      combinedQO = func_AND(combinedQO, var_BusAdapterOut->var_QO);
+    if(var_ECEthOut.getAdapterBlock()->getPeer() != nullptr) {
+      combinedQO = func_AND(combinedQO, var_ECEthOut->var_QO);
     }
-    if(var_ModuleAdapterOut.getAdapterBlock()->getPeer() != nullptr) {
-      combinedQO = func_AND(combinedQO, var_ModuleAdapterOut->var_QO);
+    if(var_ECSlotOut.getAdapterBlock()->getPeer() != nullptr) {
+      combinedQO = func_AND(combinedQO, var_ECSlotOut->var_QO);
     }
-    var_BusAdapterIn->var_QO = combinedQO;
-    sendAdapterEvent(*var_BusAdapterIn, forte::io::IOConfigFBMultiAdapter::scmEventINITOID, paECET);
+    var_ECEthIn->var_QO = combinedQO;
+    sendAdapterEvent(*var_ECEthIn, forte::io::IOConfigFBMultiAdapter::scmEventINITOID, paECET);
   }
 
   forte::IPlugPin *FORTE_ECCoupler::getPlugPinUnchecked(size_t paIndex) {
     switch (paIndex) {
-      case 0: return &var_BusAdapterOut;
-      case 1: return &var_ModuleAdapterOut;
+      case 0: return &var_ECEthOut;
+      case 1: return &var_ECSlotOut;
       default: break;
     }
     return nullptr;

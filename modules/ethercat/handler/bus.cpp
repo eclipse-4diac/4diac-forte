@@ -13,6 +13,7 @@
  *******************************************************************************/
 
 // #include <sched.h>
+#include <algorithm>
 #include <sys/mman.h>
 #include "forte/io/mapper/io_mapper.h"
 #include "forte/util/criticalregion.h"
@@ -125,6 +126,16 @@ namespace forte::eclipse4diac::io::ethercat {
       return static_cast<ECDeviceHandler *>(getDevice(paDevice->mDeviceIndex / 100 - 1));
     }
     return static_cast<ECDeviceHandler *>(paDevice);
+  }
+
+  size_t ECBusHandler::nextFreeDeviceIndex(const std::vector<ECBusDeviceHandler *> &paDevices) {
+    size_t next = 0;
+    for(const ECBusDeviceHandler *handler : paDevices) {
+      if(handler != nullptr && handler->mDeviceType != ECBusDeviceHandler::DeviceType::ECModule) {
+        next = std::max(next, handler->mDeviceIndex + 1);
+      }
+    }
+    return next;
   }
 
   bool ECBusHandler::isSlaveAvailable(size_t paDeviceIndex) {

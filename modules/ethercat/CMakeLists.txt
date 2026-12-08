@@ -43,12 +43,20 @@ add_library(forte-ethercat
             utils/esi_io_configurator.h
             utils/esi_io_configurator.cpp
             utils/esi_xml_utils.h
-            types/ECBusAdapter.h
-            types/ECBusAdapter.cpp
+            types/ECEthAdapter.h
+            types/ECEthAdapter.cpp
+            types/ECEbusAdapter.h
+            types/ECEbusAdapter.cpp
+            types/ECSlotAdapter.h
+            types/ECSlotAdapter.cpp
             types/ECDevice.h
             types/ECDevice.cpp
             types/ECModule.h
             types/ECModule.cpp
+            types/ECEbusCoupler.h
+            types/ECEbusCoupler.cpp
+            types/ECTerminal.h
+            types/ECTerminal.cpp
             types/ECCoupler.h
             types/ECCoupler.cpp
             types/GEN_ECCoupler_fbt.h
