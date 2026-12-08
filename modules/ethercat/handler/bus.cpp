@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - replace an invalid UpdateInterval, limit it to 1 s
  *******************************************************************************/
 
 // #include <sched.h>
@@ -30,6 +31,9 @@ namespace forte::eclipse4diac::io::ethercat {
     const char *const scmECRegisterPdoEntryFailed = "Controller register PDO entries failed.";
     const char *const scmECControllerActivateFailed = "Controller activate failed.";
     const char *const scmECGetDomainProcessDataFailed = "Controller get domain process data failed.";
+
+    constexpr std::int64_t cDefaultUpdateIntervalUs = 1000;
+    constexpr std::int64_t cMaxUpdateIntervalUs = 1000000;
 
   }
 
@@ -53,6 +57,15 @@ namespace forte::eclipse4diac::io::ethercat {
     }
 
     this->mConfig = *static_cast<Config *>(paConfig);
+    if(mConfig.mUpdateInterval <= 0) {
+      DEVLOG_WARNING("ethercat[BusHandler]: UpdateInterval %lld us is invalid, using %lld us.\n",
+                     static_cast<long long>(mConfig.mUpdateInterval), static_cast<long long>(cDefaultUpdateIntervalUs));
+      mConfig.mUpdateInterval = cDefaultUpdateIntervalUs;
+    } else if(mConfig.mUpdateInterval > cMaxUpdateIntervalUs) {
+      DEVLOG_WARNING("ethercat[BusHandler]: UpdateInterval %lld us is too large, using %lld us.\n",
+                     static_cast<long long>(mConfig.mUpdateInterval), static_cast<long long>(cMaxUpdateIntervalUs));
+      mConfig.mUpdateInterval = cMaxUpdateIntervalUs;
+    }
   }
 
   void ECBusHandler::addDevice(ECBusDeviceHandler *device) {
@@ -79,7 +92,7 @@ namespace forte::eclipse4diac::io::ethercat {
       return;
     }
 
-    device->addHandle(static_cast<ECDeviceHandle *>(paHandle.release()));
+    device->addHandle(std::unique_ptr<ECDeviceHandle>(static_cast<ECDeviceHandle *>(paHandle.release())));
   }
 
   void ECBusHandler::dropSlaveHandles(size_t paDeviceIndex) {
@@ -165,8 +178,6 @@ namespace forte::eclipse4diac::io::ethercat {
   forte::io::IOHandle *ECBusHandler::createIOHandle(IODeviceController::HandleDescriptor &paHandleDescriptor) {
     HandleDescriptor &desc = static_cast<HandleDescriptor &>(paHandleDescriptor);
     ECBusDeviceHandler *device = getDevice(desc.mSlaveIndex);
-    // Remove stale mapper entry left by prior session before creating a new handle with same ID.
-    forte::io::IOMapper::getInstance().deregisterHandle(desc.mId);
     if(device == nullptr) {
       return nullptr;
     }
@@ -253,30 +264,30 @@ namespace forte::eclipse4diac::io::ethercat {
 
       DEVLOG_INFO("ethercat[BusHandler]: Configured device - Alias: %u, Position: %u, VendorId: 0x%08X, ProductCode: 0x%08X\n"
                   ,deviceModel.mAlias, deviceModel.mPosition, deviceModel.mVendorId, deviceModel.mProductCode);
-      
-      const int activateRet = ecrt_master_activate(mECController);
-      if(activateRet) {
-        DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerActivateFailed, mConfig.mECControllerId);
-        return;
-      }
-
-      mECDomainPd = ecrt_domain_data(mECDomain);
-      if(mECDomainPd == nullptr) {
-        DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECGetDomainProcessDataFailed, mConfig.mECControllerId);
-        return;
-      }
-
-      ec_master_state_t ms;
-      ecrt_master_state(mECController, &ms);
-      DEVLOG_INFO("ethercat[BusHandler]: Initial state - Devices responding: %u, AL States: 0x%02x\n", ms.slaves_responding, ms.al_states);
-
-      size_t domainSize = ecrt_domain_size(mECDomain);
-      DEVLOG_INFO("ethercat[BusHandler]: Domain size: %zu bytes\n", domainSize);
-
-      DEVLOG_INFO("ethercat[BusHandler]: Controller activated successfully.\n");
-
-      mLoopPreparedFlag = true;
     }
+
+    const int activateRet = ecrt_master_activate(mECController);
+    if(activateRet) {
+      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECControllerActivateFailed, mConfig.mECControllerId);
+      return;
+    }
+
+    mECDomainPd = ecrt_domain_data(mECDomain);
+    if(mECDomainPd == nullptr) {
+      DEVLOG_ERROR("ethercat[BusHandler]: %s(Controller ID: %u).\n", scmECGetDomainProcessDataFailed, mConfig.mECControllerId);
+      return;
+    }
+
+    ec_master_state_t ms;
+    ecrt_master_state(mECController, &ms);
+    DEVLOG_INFO("ethercat[BusHandler]: Initial state - Devices responding: %u, AL States: 0x%02x\n", ms.slaves_responding, ms.al_states);
+
+    size_t domainSize = ecrt_domain_size(mECDomain);
+    DEVLOG_INFO("ethercat[BusHandler]: Domain size: %zu bytes\n", domainSize);
+
+    DEVLOG_INFO("ethercat[BusHandler]: Controller activated successfully.\n");
+
+    mLoopPreparedFlag = true;
   }
 
   void ECBusHandler::runLoop() {

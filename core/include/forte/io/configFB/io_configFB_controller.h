@@ -1,5 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2017 - 2018 fortiss GmbH
+ * Copyright (c) 2017 fortiss GmbH
+ *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -9,13 +10,15 @@
  * Contributors:
  *   Johannes Messmer - initial API and implementation and/or initial documentation
  *   Jose Cabral - Cleaning of namespaces
+ *   Malte Grave - Fixed the destructor cleanup phase
  *******************************************************************************/
 
-#ifndef SRC_CORE_IO_CONFIGFB_CONTROLLER_H_
-#define SRC_CORE_IO_CONFIGFB_CONTROLLER_H_
+#pragma once
 
 #include "forte/io/device/io_controller.h"
 #include "forte/io/configFB/io_base.h"
+#include "forte/datatypes/forte_bool.h"
+#include "forte/datatypes/forte_wstring.h"
 
 namespace forte::io {
 
@@ -35,7 +38,9 @@ namespace forte::io {
       IOConfigFBController(CFBContainer &paContainer,
                            const SFBInterfaceSpec &paInterfaceSpec,
                            const StringId paInstanceNameId);
-      ~IOConfigFBController() override;
+      ~IOConfigFBController() override = default;
+
+      void deinitialize() override;
 
       IODeviceController *getDeviceController() {
         return mController;
@@ -117,16 +122,6 @@ namespace forte::io {
        */
       void initHandle(IODeviceController::HandleDescriptor &paHandleDescriptor);
 
-      /*! @brief Deinitializes the configuration fb
-       *
-       * It is usually called by the INIT- event and after an error.
-       *
-       * @param paECET event chain execution thread for sending any events
-       * @param paIsDestructing True if the deInit is called inside the destructor
-       * @return True if the deinitialization was successful
-       */
-      bool deInit(CEventChainExecutionThread *const paECET, bool paIsDestructing = false);
-
       /*! @brief Used for asynchronous initialization operations
        *
        * The method is called after a successful #init call.
@@ -177,6 +172,25 @@ namespace forte::io {
 
       void onError(CEventChainExecutionThread *const paECET, bool paIsFatal = true);
 
+      /*! @brief Handles the pending notification of the device controller with #handleNotification
+       *
+       * Stores the result in the device controller if it still exists afterwards.
+       * Drops the notification if there is no device controller.
+       *
+       * @param paECET event chain execution thread for sending any events
+       */
+      void processControllerNotification(CEventChainExecutionThread *const paECET);
+
+      /*! @brief Deinitializes the configuration fb
+       *
+       * It is usually called by the INIT- event and after an error.
+       * Stops the controller via #onStop, so derived FBs can stop attached devices first.
+       * Cleanup on destruction is done in #deinitialize.
+       *
+       * @param paECET event chain execution thread for sending any events
+       */
+      void deInit(CEventChainExecutionThread *const paECET);
+
       bool mPerformRestart;
 
       static const CIEC_WSTRING scmOK;
@@ -186,5 +200,3 @@ namespace forte::io {
   };
 
 } // namespace forte::io
-
-#endif /* SRC_CORE_IO_CONFIGFB_CONTROLLER_H_ */

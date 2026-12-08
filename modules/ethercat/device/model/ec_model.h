@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - delete copy constructor and copy assignment
  *******************************************************************************/
 
 #pragma once
@@ -79,6 +80,9 @@ namespace forte::eclipse4diac::io::ethercat {
     ECDeviceModel() = default;
     ECDeviceModel(uint16_t paAlias, uint16_t paPosition, uint32_t paVendorId, uint32_t paProductCode, uint32_t paSlotIndexInc, uint32_t paSlotPdoInc);
     ~ECDeviceModel();
+
+    ECDeviceModel(const ECDeviceModel &) = delete;
+    ECDeviceModel &operator=(const ECDeviceModel &) = delete;
 
     void addSync(uint8_t paSyncIndex, SyncDir paDir);
     void addPdo(uint16_t paPdoIndex,  SyncDir paDir);

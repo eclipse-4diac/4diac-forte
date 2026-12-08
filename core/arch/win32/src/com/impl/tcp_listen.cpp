@@ -24,48 +24,99 @@ namespace forte::com::impl {
     [[maybe_unused]] ComChannelFactory<ComBuffer>::EntryImpl<TCPListenChannel> entry("tcp_listen"_STRID);
   }
 
-  SOCKET TCPListenChannel::socket(const std::string_view paConfigString) {
+  bool TCPListenChannel::supports(const std::span<const ComChannelDescriptor> paDescriptors) const {
+    return supportsChannel("tcp_listen"_STRID, paDescriptors);
+  }
+
+  ComResultValue<Socket> TCPListenChannel::socket(const std::string_view paConfigString) {
     ADDRINFOA hints{};
     hints.ai_family = AF_UNSPEC;
     hints.ai_socktype = SOCK_STREAM;
     hints.ai_protocol = IPPROTO_TCP;
     hints.ai_flags = AI_PASSIVE;
-    const SOCKET sock = net::open(paConfigString, hints);
-    if (sock == INVALID_SOCKET) {
-      return INVALID_SOCKET;
+    ComResultValue<Socket> sock = net::open(paConfigString, hints);
+    if (!sock) {
+      return sock;
     }
 
-    if (::listen(sock, 1)) {
-      ::closesocket(sock);
-      return INVALID_SOCKET;
+    if (::listen(sock.mValue.get(), 1)) {
+      return {.mResult = net::mapSocketError(WSAGetLastError(), ComResult::InvalidId)};
     }
     return sock;
   }
 
   ComResult TCPListenChannel::send(ComBuffer paData) {
+    if (!mConnectionSocket) {
+      return ComResult::NoSocket;
+    }
     DWORD bytesSent = 0;
     WSABUF buffer{.len = static_cast<ULONG>(paData.size()), .buf = reinterpret_cast<CHAR *>(paData.data())};
-    if (WSASend(mConnectionSocket, &buffer, 1, &bytesSent, 0, nullptr, nullptr) ||
-        static_cast<std::size_t>(bytesSent) != paData.size()) {
+    if (WSASend(mConnectionSocket.get(), &buffer, 1, &bytesSent, 0, nullptr, nullptr)) {
+      const auto result = net::mapSocketError(WSAGetLastError(), ComResult::SendFailed);
+      if (result != ComResult::WouldBlock && result != ComResult::Interrupted) {
+        resetConnection();
+      }
+      return result;
+    }
+    if (static_cast<std::size_t>(bytesSent) != paData.size()) {
+      resetConnection();
       return ComResult::SendFailed;
     }
     return ComResult::Ok;
   }
 
-  std::size_t TCPListenChannel::recv() {
-    if (mConnectionSocket == INVALID_SOCKET) {
-      mConnectionSocket = WSAAccept(getSocket(), nullptr, nullptr, nullptr, 0);
-      if (mConnectionSocket == INVALID_SOCKET || net::setNonBlocking(mConnectionSocket)) {
-        return static_cast<std::size_t>(-1);
+  ComResult TCPListenChannel::close() {
+    auto connectionResult = ComResult::Ok;
+    if (mConnectionSocket) {
+      if (mConnectionSocket.close()) {
+        connectionResult = net::mapSocketError(WSAGetLastError(), ComResult::Unknown);
       }
+    }
+
+    if (const ComResult result = SocketChannel::close(); result != ComResult::Ok) {
+      return result;
+    }
+    return connectionResult;
+  }
+
+  ComResultValue<std::size_t> TCPListenChannel::recv() {
+    if (!mConnectionSocket) {
+      Socket connectionSocket{WSAAccept(getSocket().get(), nullptr, nullptr, nullptr, 0)};
+      if (!connectionSocket) {
+        return {.mResult = net::mapSocketError(WSAGetLastError(), ComResult::RecvFailed)};
+      }
+      if (connectionSocket.setNonBlocking()) {
+        return {.mResult = net::mapSocketError(WSAGetLastError(), ComResult::Unknown)};
+      }
+      mConnectionSocket = std::move(connectionSocket);
+    }
+    if (getBuffer().size() >= getMaxReceiveSize()) {
+      const auto result = net::probeStreamReceive(mConnectionSocket);
+      if (result != ComResult::WouldBlock && result != ComResult::Interrupted) {
+        resetConnection();
+      }
+      return {.mResult = result};
     }
     DWORD flags = 0;
     DWORD bytesReceived = 0;
     WSABUF buffer{.len = static_cast<ULONG>(getMaxReceiveSize() - getBuffer().size()),
                   .buf = reinterpret_cast<CHAR *>(getBuffer().data() + getBuffer().size())};
-    if (WSARecv(mConnectionSocket, &buffer, 1, &bytesReceived, &flags, nullptr, nullptr)) {
-      return static_cast<std::size_t>(-1);
+    if (WSARecv(mConnectionSocket.get(), &buffer, 1, &bytesReceived, &flags, nullptr, nullptr)) {
+      const auto result = net::mapSocketError(WSAGetLastError(), ComResult::RecvFailed);
+      if (result != ComResult::WouldBlock && result != ComResult::Interrupted) {
+        resetConnection();
+      }
+      return {.mResult = result};
     }
-    return static_cast<std::size_t>(bytesReceived);
+    if (bytesReceived == 0) {
+      resetConnection();
+      return {.mResult = ComResult::RecvFailed};
+    }
+    return {.mValue = static_cast<std::size_t>(bytesReceived)};
+  }
+
+  void TCPListenChannel::resetConnection() {
+    mConnectionSocket.reset();
+    getBuffer().resize(0);
   }
 } // namespace forte::com::impl

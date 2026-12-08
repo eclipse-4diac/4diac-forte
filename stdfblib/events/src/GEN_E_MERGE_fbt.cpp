@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2025 HR Agartechnik GmbH
+ * Copyright (c) 2025 HR Agrartechnik GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -65,10 +65,10 @@ namespace forte::iec61499::events {
       } else {
         // Log errors if the number is out of bounds.
         if (numEIs >= scmMaxInterfaceEvents) {
-          DEVLOG_ERROR("Cannot configure FB-Instance E_MERGE_%d. Number of event inputs exceeds maximum of %d.\n",
+          DEVLOG_ERROR("Cannot configure FB-Instance E_MERGE_%zu. Number of event inputs exceeds maximum of %zu.\n",
                        numEIs, CFunctionBlock::scmMaxInterfaceEvents);
         } else {
-          DEVLOG_ERROR("Cannot configure FB-Instance E_MERGE_%d. Number of event inputs smaller than minimum of 2.\n",
+          DEVLOG_ERROR("Cannot configure FB-Instance E_MERGE_%zu. Number of event inputs smaller than minimum of 2.\n",
                        numEIs);
         }
       }

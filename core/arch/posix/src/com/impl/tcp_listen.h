@@ -17,17 +17,27 @@
 
 namespace forte::com::impl {
 
-  class TCPListenChannel final : public SocketChannel {
+  class TCPListenChannel : public SocketChannel {
     public:
       explicit TCPListenChannel(ComObserver<ComBuffer> &paObserver) : SocketChannel(paObserver) {
       }
 
-      int socket(std::string_view paConfigString) override;
+      [[nodiscard]] bool supports(std::span<const ComChannelDescriptor> paDescriptors) const override;
       ComResult send(ComBuffer paData) override;
-      ssize_t recv() override;
+      ComResult close() override;
+
+    protected:
+      ComResultValue<Socket> socket(std::string_view paConfigString) override;
+      ComResultValue<std::size_t> recv() override;
+
+      [[nodiscard]] const Socket &getConnectionSocket() const {
+        return mConnectionSocket;
+      }
 
     private:
-      int mConnectionSocket = -1;
+      void resetConnection();
+
+      Socket mConnectionSocket;
   };
 
 } // namespace forte::com::impl

@@ -19,6 +19,8 @@
 #include "forte/util/criticalregion.h"
 #include "forte/util/devlog.h"
 
+#include "ecet_internal.h"
+
 using namespace forte::literals;
 
 namespace forte {
@@ -26,7 +28,9 @@ namespace forte {
     [[maybe_unused]] const EcetFactory::EntryImpl<CEventChainExecutionThread> entry("default"_STRID);
   }
 
-  CEventChainExecutionThread::CEventChainExecutionThread() : arch::CThread() {
+  CEventChainExecutionThread::CEventChainExecutionThread(StringId paName) :
+      arch::CThread(),
+      mInternal(std::make_unique<ECETInternal>(paName)) {
     clear();
   }
 
@@ -109,7 +113,7 @@ namespace forte {
   void CEventChainExecutionThread::logFullEventQueue(TEventEntry paEventToAdd) {
     const SFBInterfaceSpec &interfaceSpec = paEventToAdd.getFB().getFBInterfaceSpec();
     if (paEventToAdd.getPortId() >= interfaceSpec.getNumEIs()) {
-      DEVLOG_ERROR("Event queue is full, event dropped! Function Block: %s, event num: %d (maxnum: %d)\n",
+      DEVLOG_ERROR("Event queue is full, event dropped! Function Block: %s, event num: %zu (maxnum: %zu)\n",
                    paEventToAdd.getFB().getFullQualifiedApplicationInstanceName('.').c_str(), paEventToAdd.getPortId(),
                    interfaceSpec.getNumEIs() - 1);
     } else {

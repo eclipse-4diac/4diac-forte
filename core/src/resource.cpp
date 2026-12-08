@@ -17,6 +17,7 @@
  *         for primitive types
  *    Martin Jobst - add CTF tracing integration
  *    Fabio Gandolfi - send also subapps on requested resources
+ *    Thomas Oellinger - join the resource thread on deinitialize
  *******************************************************************************/
 #include "forte/resource.h"
 #include "resource_internal.h"
@@ -131,6 +132,16 @@ namespace forte {
       }
     }
 
+    void createDIOConnectionResponse(const CFunctionBlock &paFb, std::string &paReqResult) {
+      const SFBInterfaceSpec &spec(paFb.getFBInterfaceSpec());
+      for (size_t i = 0; i < spec.getNumDIOs(); i++) {
+        if (const CInOutDataConnection *const dioConn = paFb.getDIOInConnection(spec.mDIONames[i]);
+            dioConn != nullptr) {
+          createConnectionResponseMessage(*dioConn, paFb, spec.mDIONames[i], {}, paReqResult);
+        }
+      }
+    }
+
     void createAOConnectionResponse(const CFunctionBlock &paFb, std::string &paReqResult) {
       const SFBInterfaceSpec &spec(paFb.getFBInterfaceSpec());
       for (auto it : spec.mSocketNames) {
@@ -180,6 +191,7 @@ namespace forte {
           const CFunctionBlock &fb = static_cast<const CFunctionBlock &>(*itRunner);
           createEOConnectionResponse(fb, paReqResult);
           createDOConnectionResponse(fb, paReqResult);
+          createDIOConnectionResponse(fb, paReqResult);
           createAOConnectionResponse(fb, paReqResult);
         } else {
           queryConnections(paReqResult, *itRunner);
@@ -292,7 +304,7 @@ namespace forte {
                        const StringId paInstanceNameId) :
       CFunctionBlock(paDevice, paInterfaceSpec, paInstanceNameId),
       mInternal(std::make_unique<ResourceInternal>(*this)),
-      mResourceEventExecution(EcetFactory::create()) {
+      mResourceEventExecution(EcetFactory::create(paInstanceNameId)) {
   }
 
   CResource::CResource(const SFBInterfaceSpec &paInterfaceSpec, const StringId paInstanceNameId) :
@@ -302,6 +314,16 @@ namespace forte {
   }
 
   CResource::~CResource() = default;
+
+  void CResource::deinitialize() {
+    if (mResourceEventExecution != nullptr) {
+      // A stop does not wait for the thread: E_RESTART, for example, releases the stopping thread from within the
+      // STOP event, while the resource's thread is still delivering that event. End the thread before the FBs go.
+      mResourceEventExecution->changeExecutionState(EMGMCommandType::Stop);
+      mResourceEventExecution->joinEventChainExecutionThread();
+    }
+    CFunctionBlock::deinitialize();
+  }
 
   EMGMResponse CResource::executeMGMCommand(SManagementCMD &paCommand) {
     EMGMResponse retVal = EMGMResponse::InvalidDst;

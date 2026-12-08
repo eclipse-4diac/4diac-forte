@@ -9,6 +9,7 @@
  *
  * Contributors:
  *    Martin Erich Jobst - initial implementation
+ *    Thomas Oellinger - delete a resource right after stopping it
  *******************************************************************************/
 
 #include <boost/test/unit_test.hpp>
@@ -281,6 +282,32 @@ namespace forte::test {
     BOOST_TEST(queryCommand.mAdditionalParams == "<Connection Source=\"F_MOVE_1.OUT\" Destination=\"F_MOVE_2.IN\"/>\n");
 
     resource->deinitialize();
+  }
+
+  // Stopping a resource makes its E_RESTART emit STOP on the resource's own thread, and the stop returns while that
+  // thread is still delivering the event. Deleting the resource right away must not tear the FBs down under it. The
+  // race is timing-dependent, hence the repetitions; a sanitizer build reports it as a heap-use-after-free.
+  BOOST_AUTO_TEST_CASE(deleteResourceRightAfterStop) {
+    CDevice &device = CFBTestDataGlobalFixture::getDevice();
+    for (int i = 0; i < 200; ++i) {
+      BOOST_REQUIRE(executeMGMCommand(device, {
+                                                  .mCMD = EMGMCommandType::CreateFBInstance,
+                                                  .mFirstParam = {"MGMCommandTest_stopDelete"_STRID},
+                                                  .mSecondParam = {"iec61499::system::EMB_RES"_STRID},
+                                              }) == EMGMResponse::Ready);
+      BOOST_REQUIRE(executeMGMCommand(device, {
+                                                  .mCMD = EMGMCommandType::Start,
+                                                  .mFirstParam = {"MGMCommandTest_stopDelete"_STRID},
+                                              }) == EMGMResponse::Ready);
+      BOOST_REQUIRE(executeMGMCommand(device, {
+                                                  .mCMD = EMGMCommandType::Stop,
+                                                  .mFirstParam = {"MGMCommandTest_stopDelete"_STRID},
+                                              }) == EMGMResponse::Ready);
+      BOOST_REQUIRE(executeMGMCommand(device, {
+                                                  .mCMD = EMGMCommandType::DeleteFBInstance,
+                                                  .mFirstParam = {"MGMCommandTest_stopDelete"_STRID},
+                                              }) == EMGMResponse::Ready);
+    }
   }
 
   BOOST_AUTO_TEST_SUITE_END()

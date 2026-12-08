@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd.
+ * Copyright (c) 2026 Sichuan Qunyuan Technology Co., Ltd., MSR Software GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -9,6 +9,7 @@
  *
  * Contributors:
  *   Zijun Tang - initial API and implementation
+ *   Tim Grocki - pass the signed UpdateInterval
  *******************************************************************************/
 
 #include "ECController.h"
@@ -48,7 +49,7 @@ namespace forte::eclipse4diac::io::ethercat {
       var_QI(0_BOOL),
       var_Enable(0_BOOL),
       var_ControllerId(0_UINT),
-      var_UpdateInterval(0_TIME),
+      var_UpdateInterval(1000000_TIME),
       conn_INITO(*this, 0),
       conn_CNF(*this, 1),
       conn_IND(*this, 2),
@@ -61,17 +62,11 @@ namespace forte::eclipse4diac::io::ethercat {
       var_BusAdapterOut("BusAdapterOut"_STRID, *this, 0) {
   };
 
-  FORTE_ECController::~FORTE_ECController() {
-    // var_STATUS is destroyed before ~IOConfigFBController runs. Shut down the bus here while
-    // STATUS()/getDO() are still valid; base destructor deInit() then finds mController == nullptr.
-    deInit(nullptr, true);
-  }
-
   void FORTE_ECController::setInitialValues() {
     var_QI = 0_BOOL;
     var_Enable = 0_BOOL;
     var_ControllerId = 0_UINT;
-    var_UpdateInterval.setFromMilliSeconds(1);
+    var_UpdateInterval = 1000000_TIME;
     var_QO = 0_BOOL;
     var_STATUS = u""_WSTRING;
   }
@@ -158,8 +153,9 @@ namespace forte::eclipse4diac::io::ethercat {
   void FORTE_ECController::setConfig() {
     ECBusHandler::Config config;
     config.mECControllerId = var_ControllerId.operator TForteUInt16();
-    config.mUpdateInterval = static_cast<unsigned int>(var_UpdateInterval.getInMicroSeconds());
-    DEVLOG_INFO("ECControllerId is:%d, and UpdateInterval is: %d\n", config.mECControllerId, config.mUpdateInterval);
+    config.mUpdateInterval = var_UpdateInterval.getInMicroSeconds();
+    DEVLOG_INFO("ECControllerId is:%u, and UpdateInterval is: %lld\n", config.mECControllerId,
+                static_cast<long long>(config.mUpdateInterval));
     getDeviceController()->setConfig(&config);
   }
 
@@ -190,5 +186,5 @@ namespace forte::eclipse4diac::io::ethercat {
     }
     IOConfigFBMultiMaster::executeEvent(paEIID, paECET);
   }
-      
+
 }
