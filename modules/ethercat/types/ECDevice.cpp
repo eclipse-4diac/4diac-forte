@@ -16,6 +16,7 @@
 #include "../handler/bus.h"
 #include "../device/ec_device.h"
 #include "../utils/esi_io_configurator.h"
+#include "forte/datatypes/forte_string.h"
 #include "forte/util/string_utils.h"
 
 #include <string>
@@ -152,7 +153,7 @@ namespace forte::eclipse4diac::io::ethercat {
     const size_t n = getGenDINums();
     mGenDIs = std::make_unique<CIEC_ANY *[]>(n);
     for (size_t i = 0; i < n; ++i) {
-      mGenDIs[i] = new CIEC_WSTRING();
+      mGenDIs[i] = new CIEC_STRING();
     }
   }
 

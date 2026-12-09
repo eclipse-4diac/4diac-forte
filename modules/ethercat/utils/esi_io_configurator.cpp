@@ -19,6 +19,7 @@
 #include "../types/ECDevice.h"
 #include "../types/ECModule.h"
 #include "esi_xml_utils.h"
+#include "forte/datatypes/forte_string.h"
 #include "forte/util/criticalregion.h"
 #include "forte/util/devlog.h"
 
@@ -171,9 +172,8 @@ namespace forte::eclipse4diac::io::ethercat {
       }
 
       for (size_t i = 0; i < entries.size(); ++i) {
-        const auto *idVar = static_cast<const CIEC_WSTRING *>(paFB.mappingDi(static_cast<TPortId>(i)));
-        const char *idText = idVar->getValue();
-        if (nullptr == idText || idText[0] == '\0') {
+        const auto *idVar = static_cast<const CIEC_STRING *>(paFB.mappingDi(static_cast<TPortId>(i)));
+        if (idVar->empty()) {
           continue;
         }
 
@@ -182,12 +182,11 @@ namespace forte::eclipse4diac::io::ethercat {
           DEVLOG_ERROR("ethercat[EsiIoConfigurator]: PDO entry 0x%04X:%02X (%u bit) of device %zu is not byte aligned "
                        "or has no matching IO type, '%s' is not mapped.\n",
                        static_cast<unsigned int>(entry.mIndex), static_cast<unsigned int>(entry.mSubIndex),
-                       static_cast<unsigned int>(entry.mBitLength), paHandler.index(), idText);
+                       static_cast<unsigned int>(entry.mBitLength), paHandler.index(), idVar->getStorage().c_str());
           continue;
         }
 
-        std::string handleId{idText};
-        ECBusHandler::HandleDescriptor desc(handleId,
+        ECBusHandler::HandleDescriptor desc(idVar->getStorage(),
                                             entry.mDirection,
                                             paHandler.index(),
                                             entry.mImageOffset,
