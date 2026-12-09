@@ -41,7 +41,7 @@ namespace forte::eclipse4diac::io::ethercat {
       class HandleDescriptor : public IODeviceMultiController::HandleDescriptor {
         public:
           uint16_t mOffset;
-          uint8_t mByteLength;
+          uint8_t mBitLength;
           uint16_t mEntryIndex;
           uint8_t mEntrySubIndex;
           size_t mEntryRegIndex;
@@ -50,13 +50,13 @@ namespace forte::eclipse4diac::io::ethercat {
                            forte::io::IOMapper::Direction paDirection,
                            size_t paDeviceIndex,
                            uint16_t paOffset,
-                           uint8_t paByteLength,
+                           uint8_t paBitLength,
                            uint16_t paEntryIndex,
                            uint8_t paEntrySubIndex,
                            size_t paEntryRegIndex) :
               IODeviceMultiController::HandleDescriptor(paId, paDirection, paDeviceIndex),
               mOffset(paOffset),
-              mByteLength(paByteLength),
+              mBitLength(paBitLength),
               mEntryIndex(paEntryIndex),
               mEntrySubIndex(paEntrySubIndex),
               mEntryRegIndex(paEntryRegIndex) {

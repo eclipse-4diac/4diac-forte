@@ -54,6 +54,11 @@ namespace forte::eclipse4diac::io::ethercat {
         return &mECDomainDataOffset;
       }
 
+      /** Bit position (0-7) within the domain byte, used by sub-byte (BOOL) entries. */
+      unsigned int *ecDomainBitPositionPtr() {
+        return &mECDomainBitPosition;
+      }
+
       void set(const CIEC_ANY &) override;
       void get(CIEC_ANY &) override;
       bool equal(std::span<const unsigned char> paOldBuffer);
@@ -100,6 +105,7 @@ namespace forte::eclipse4diac::io::ethercat {
       const size_t mEntryRegIndex;
 
       unsigned int mECDomainDataOffset;
+      unsigned int mECDomainBitPosition;
       ECBusDeviceHandler &mDevice;
       arch::CSyncObject &mUpdateMutex;
 

@@ -36,9 +36,10 @@ namespace forte::eclipse4diac::io::ethercat {
   struct Pdo {
       uint16_t mIndex;
       SyncDir mSyncDir;
+      uint8_t mSmIndex;
 
       Pdo() = default;
-      Pdo(uint16_t paIndex, SyncDir paDir);
+      Pdo(uint16_t paIndex, SyncDir paDir, uint8_t paSmIndex);
   };
 
   struct Sync {
@@ -48,10 +49,6 @@ namespace forte::eclipse4diac::io::ethercat {
       Sync() = default;
       Sync(uint8_t paIndex, SyncDir paDir);
   };
-
-  /** getSyncs() puts all outputs into one sync manager and all inputs into another. */
-  constexpr uint8_t OUTPUT_SYNC_INDEX = 2;
-  constexpr uint8_t INPUT_SYNC_INDEX = 3;
 
   /** A PDO entry is registered by its position in the mapping, because entry indices need not be unique. */
   struct EntryReg {
@@ -64,6 +61,7 @@ namespace forte::eclipse4diac::io::ethercat {
       unsigned int mBitPosition;
       bool mOffsetValid;
       unsigned int *mHandleOffset;
+      unsigned int *mHandleBitPosition;
 
       EntryReg(
           uint16_t paIndex, uint8_t paSubIndex, uint8_t paSyncIndex, unsigned int paPdoPos, unsigned int paEntryPos);
@@ -100,29 +98,44 @@ namespace forte::eclipse4diac::io::ethercat {
       ECDeviceModel(const ECDeviceModel &) = delete;
       ECDeviceModel &operator=(const ECDeviceModel &) = delete;
 
-      void addSync(uint8_t paSyncIndex, SyncDir paDir);
-      void addPdo(uint16_t paPdoIndex, SyncDir paDir);
+      // The caller must hold mMutex for the following functions.
+      /** Declares the sync manager paSyncIndex as Inputs/Outputs. Returns false and adds nothing if paSyncIndex is not
+       *  below EC_MAX_SYNC_MANAGERS.
+       */
+      bool addSync(uint8_t paSyncIndex, SyncDir paDir);
+      /** Adds a PDO on the sync manager paSmIndex. Returns false and adds nothing if paSmIndex is not below
+       *  EC_MAX_SYNC_MANAGERS; the entries of such a PDO must not be added either.
+       */
+      bool addPdo(uint16_t paPdoIndex, SyncDir paDir, uint8_t paSmIndex);
       void addPdoEntry(uint16_t paPdoIndex, uint16_t paEntryIndex, uint8_t paSubIndex, uint8_t paBitLength);
       /** Registers the last added PDO entry and returns its index in mEntryRegList. */
       size_t addEntryReg();
-      unsigned int syncBitLength(SyncDir paDir) const;
+      /** Returns the bit length of the PDO entries added so far on the sync manager paSyncIndex. */
+      unsigned int syncBitLength(uint8_t paSyncIndex) const;
+      /** Builds the sync manager configuration of the device for ecrt_slave_config_pdos(): one entry per sync manager
+       *  that is used by the PDOs or declared as Inputs/Outputs in the ESI (mSyncList), in ascending order, each with
+       *  its PDOs and their entries, followed by the end marker (index 0xff). A declared sync manager without PDOs gets
+       *  an entry without PDOs, so that the master clears its PDO assignment. The direction of a sync manager is taken
+       *  from its ESI <Sm> declaration, for a sync manager without one from the type of its PDOs.
+       *  The returned array is owned by the model and stays valid until the next call, cleanupSync() or the destruction
+       *  of the model.
+       */
       ec_sync_info_t *getSyncs();
 
       // The following functions lock mMutex themselves.
       bool hasEntryReg(size_t paRegIndex, bool paRequireDomainOffset);
-      /** Fails if the entry is not registered or already bound to another handle. */
-      bool bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset);
+      /** Binds the domain byte offset and bit position of a handle to the entry. Fails if the entry is not registered
+       *  or already bound to another handle. */
+      bool bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset, unsigned int *paHandleBitPosition);
       void unbindHandleOffset(const unsigned int *paHandleOffset);
       void commitDomainOffsets();
 
+      /** Frees the array returned by getSyncs(), including its PDO and entry arrays. Does nothing if there is none. */
       void cleanupSync();
 
-      void getPdoSize(unsigned int &paRxPdoSize, unsigned int &paTxPdoSize);
       void getPdoEntrySize(uint16_t paPdoIndex, unsigned int &paPdoEntrySize);
 
     private:
       ec_sync_info_t *cachedSyncs = nullptr;
-      unsigned int cachedRxPdoSize = 0;
-      unsigned int cachedTxPdoSize = 0;
   };
 } // namespace forte::eclipse4diac::io::ethercat
