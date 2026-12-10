@@ -29,6 +29,10 @@ target_sources(forte-core PRIVATE
         tcp_listen.h
         udp.cpp
         udp.h
+        udp_latest.cpp
+        udp_latest.h
         udp_listen.cpp
         udp_listen.h
+        udp_listen_latest.cpp
+        udp_listen_latest.h
 )

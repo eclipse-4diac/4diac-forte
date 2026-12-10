@@ -16,6 +16,7 @@
 #include "socket.h"
 #include "../../../../common/src/com/impl/parallel_state.h"
 
+#include <cstddef>
 #include <string_view>
 #include <ws2tcpip.h>
 
@@ -38,4 +39,6 @@ namespace forte::com::impl::net {
   ComResultValue<Socket> pollParallel(ParallelConnectionState<Socket> &paState);
 
   ComResult probeStreamReceive(const Socket &paSocket) noexcept;
+
+  ComResultValue<std::size_t> drainLatest(const Socket &paSocket, void *paBuffer, std::size_t paMaxReceiveSize);
 } // namespace forte::com::impl::net

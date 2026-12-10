@@ -29,7 +29,6 @@ namespace forte::com::impl {
       ComResultValue<Socket> socket(std::string_view paConfigString) override;
       ComResultValue<std::size_t> recv() override;
 
-    private:
       bool mConnected = false;
   };
 
