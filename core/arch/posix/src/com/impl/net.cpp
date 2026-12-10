@@ -288,4 +288,27 @@ namespace forte::com::impl::net {
     }
     return mapSocketError(errno, ComResult::RecvFailed);
   }
+
+  ComResultValue<std::size_t>
+  drainLatest(const Socket &paSocket, void *const paBuffer, const std::size_t paMaxReceiveSize) {
+    if (paMaxReceiveSize == 0) {
+      return {.mResult = ComResult::WouldBlock};
+    }
+
+    bool received = false;
+    std::size_t latestBytesReceived = 0;
+    while (true) {
+      const ssize_t bytesReceived = ::recv(paSocket.get(), paBuffer, paMaxReceiveSize, 0);
+      if (bytesReceived < 0) {
+        const ComResult result = mapSocketError(errno, ComResult::RecvFailed);
+        if (result == ComResult::WouldBlock && received) {
+          return {.mValue = latestBytesReceived};
+        }
+        return {.mResult = result};
+      }
+
+      received = true;
+      latestBytesReceived = static_cast<std::size_t>(bytesReceived);
+    }
+  }
 } // namespace forte::com::impl::net
