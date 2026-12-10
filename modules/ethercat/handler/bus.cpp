@@ -29,6 +29,20 @@ namespace forte::eclipse4diac::io::ethercat {
 
     constexpr std::int64_t cDefaultUpdateIntervalUs = 1000;
     constexpr std::int64_t cMaxUpdateIntervalUs = 1000000;
+    constexpr long long cNsPerSec = 1000000000LL;
+
+    void addNs(struct timespec &paTime, long paNs) {
+      paTime.tv_nsec += paNs;
+      while (paTime.tv_nsec >= cNsPerSec) {
+        paTime.tv_nsec -= cNsPerSec;
+        paTime.tv_sec++;
+      }
+    }
+
+    /** Nanoseconds from paFrom to paTo, negative if paTo is earlier. */
+    long long diffNs(const struct timespec &paFrom, const struct timespec &paTo) {
+      return (static_cast<long long>(paTo.tv_sec) - paFrom.tv_sec) * cNsPerSec + (paTo.tv_nsec - paFrom.tv_nsec);
+    }
 
     /*! Counts the domain PDO entry registrations of the given device handlers.
      *  Skips ECModule handlers.
@@ -55,6 +69,17 @@ namespace forte::eclipse4diac::io::ethercat {
       mECController(nullptr),
       mECDomain(nullptr),
       mECDomainPd(nullptr),
+      mDomainExchangeStarted(false),
+      mDomainLossReported(false),
+      mDomainLostCycles(0),
+      mDomainLossTiming(false),
+      mDomainLossStart{},
+      mDomainLossAccumulatedNs(0),
+      mCycleWindowTiming(false),
+      mCycleWindowStart{},
+      mCycleWindowCycles(0),
+      mCycleWindowLateCycles(0),
+      mLateCyclesReported(false),
       mInitializedFlag(false),
       mLoopPreparedFlag(false),
       mEnableFlag(false),
@@ -78,6 +103,10 @@ namespace forte::eclipse4diac::io::ethercat {
       DEVLOG_WARNING("ethercat[BusHandler]: UpdateInterval %lld us is too large, using %lld us.\n",
                      static_cast<long long>(mConfig.mUpdateInterval), static_cast<long long>(cMaxUpdateIntervalUs));
       mConfig.mUpdateInterval = cMaxUpdateIntervalUs;
+    } else if (mConfig.mUpdateInterval < SHORT_UPDATE_INTERVAL_US) {
+      DEVLOG_WARNING("ethercat[BusHandler]: UpdateInterval of %lld us may be shorter than the EtherCAT frame round "
+                     "trip, outputs may not reach the slaves.\n",
+                     static_cast<long long>(mConfig.mUpdateInterval));
     }
   }
 
@@ -326,6 +355,13 @@ namespace forte::eclipse4diac::io::ethercat {
 
     DEVLOG_INFO("ethercat[BusHandler]: Controller activated successfully.\n");
 
+    mDomainExchangeStarted = false;
+    mDomainLossReported = false;
+    mDomainLostCycles = 0;
+    mDomainLossTiming = false;
+    mDomainLossAccumulatedNs = 0;
+    mCycleWindowTiming = false;
+    mLateCyclesReported = false;
     mLoopPreparedFlag = true;
   }
 
@@ -337,6 +373,8 @@ namespace forte::eclipse4diac::io::ethercat {
     while (isAlive()) {
       // Wait until Controller FB enabled.
       while (!mEnableFlag && isAlive()) {
+        pauseDomainLossTiming();
+        mCycleWindowTiming = false;
         sleepThread(10);
       }
 
@@ -351,12 +389,9 @@ namespace forte::eclipse4diac::io::ethercat {
 
         // If executed here, then prepareLoop executed successfully.
         clock_gettime(CLOCK_MONOTONIC, &mWakeupTime);
-        mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS; // µs → ns (PERIOD_NS = 1000)
-        while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
-          mWakeupTime.tv_nsec -= NSEC_PER_SEC;
-          mWakeupTime.tv_sec++;
-        }
-        DEVLOG_INFO("ethercat[BusHandler]: PrepareLoop completed, starting cyclic communication...\n");
+        scheduleNextCycle();
+        DEVLOG_INFO("ethercat[BusHandler]: PrepareLoop completed, starting cyclic communication (%lld us cycle)...\n",
+                    static_cast<long long>(mConfig.mUpdateInterval));
       }
 
       int ret = clock_nanosleep(CLOCK_MONOTONIC, TIMER_ABSTIME, &mWakeupTime, NULL);
@@ -368,17 +403,16 @@ namespace forte::eclipse4diac::io::ethercat {
 
       // Check if cycle is still enabled before executing
       if (!mEnableFlag) {
+        pauseDomainLossTiming();
+        mCycleWindowTiming = false;
         // Update wakeup time even when paused to avoid time drif
-        mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
-        while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
-          mWakeupTime.tv_nsec -= NSEC_PER_SEC;
-          mWakeupTime.tv_sec++;
-        }
+        scheduleNextCycle();
         continue;
       }
 
       ecrt_master_receive(mECController);
       ecrt_domain_process(mECDomain);
+      checkDomainState();
 
       for (ECBusDeviceHandler *handler : mDevices) {
         // Update the device with domain data.
@@ -390,13 +424,133 @@ namespace forte::eclipse4diac::io::ethercat {
       // Send process data to devices.
       ecrt_master_send(mECController);
 
-      // Calculate next wakeup time (same cycle as mUpdateInterval µs).
-      mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
-      while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
-        mWakeupTime.tv_nsec -= NSEC_PER_SEC;
-        mWakeupTime.tv_sec++;
-      }
+      const bool late = scheduleNextCycle();
+      checkCycleRate(late);
     }
+  }
+
+  bool ECBusHandler::scheduleNextCycle() {
+    const long periodNs = static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
+    addNs(mWakeupTime, periodNs);
+
+    // Keep the phase, but leave at least half a period for the frame to return after a late cycle. Catching up
+    // would send frames back to back. Restarting with only half a period overlaps frames on setups whose round
+    // trip is longer than that.
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (diffNs(now, mWakeupTime) < periodNs / 2) {
+      mWakeupTime = now;
+      addNs(mWakeupTime, periodNs);
+      return true;
+    }
+    return false;
+  }
+
+  void ECBusHandler::checkCycleRate(bool paLate) {
+    if (mLateCyclesReported) {
+      return;
+    }
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (!mCycleWindowTiming) {
+      mCycleWindowTiming = true;
+      mCycleWindowStart = now;
+      mCycleWindowCycles = 0;
+      mCycleWindowLateCycles = 0;
+    }
+    ++mCycleWindowCycles;
+    if (paLate) {
+      ++mCycleWindowLateCycles;
+    }
+
+    const long long windowNs = diffNs(mCycleWindowStart, now);
+    if (windowNs < static_cast<long long>(LATE_CYCLE_WINDOW_US) * PERIOD_NS) {
+      return;
+    }
+    mCycleWindowTiming = false;
+    if (static_cast<unsigned long long>(mCycleWindowLateCycles) * 100U <
+        static_cast<unsigned long long>(mCycleWindowCycles) * LATE_CYCLE_REPORT_PERCENT) {
+      return;
+    }
+    DEVLOG_WARNING("ethercat[BusHandler]: %u of %u cycles started more than half a period late and were delayed by a "
+                   "full period to keep frames apart, so the bus runs at %lld cycles per second, slower than the "
+                   "UpdateInterval of %lld us. Use a longer UpdateInterval or a real-time kernel.\n",
+                   mCycleWindowLateCycles, mCycleWindowCycles, mCycleWindowCycles * cNsPerSec / windowNs,
+                   static_cast<long long>(mConfig.mUpdateInterval));
+    mLateCyclesReported = true;
+  }
+
+  void ECBusHandler::pauseDomainLossTiming() {
+    if (!mDomainLossTiming) {
+      return;
+    }
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    const long long elapsedNs = diffNs(mDomainLossStart, now);
+    if (elapsedNs > 0) {
+      mDomainLossAccumulatedNs += elapsedNs;
+    }
+    mDomainLossTiming = false;
+  }
+
+  void ECBusHandler::checkDomainState() {
+    ec_domain_state_t domainState;
+    ecrt_domain_state(mECDomain, &domainState);
+    if (domainState.wc_state == EC_WC_COMPLETE) {
+      if (mDomainLossReported) {
+        // Same level as the loss report, otherwise builds that only log errors never show that it ended.
+        long long totalLossNs = mDomainLossAccumulatedNs;
+        if (mDomainLossTiming) {
+          struct timespec now;
+          clock_gettime(CLOCK_MONOTONIC, &now);
+          const long long elapsedNs = diffNs(mDomainLossStart, now);
+          if (elapsedNs > 0) {
+            totalLossNs += elapsedNs;
+          }
+        }
+        DEVLOG_ERROR("ethercat[BusHandler]: Process data exchange %s after %lld ms (working counter %u).\n",
+                     mDomainExchangeStarted ? "recovered" : "established", totalLossNs / 1000000LL,
+                     domainState.working_counter);
+      } else if (!mDomainExchangeStarted) {
+        DEVLOG_INFO("ethercat[BusHandler]: Process data exchange established (working counter %u).\n",
+                    domainState.working_counter);
+      }
+      mDomainExchangeStarted = true;
+      mDomainLossReported = false;
+      mDomainLostCycles = 0;
+      mDomainLossTiming = false;
+      mDomainLossAccumulatedNs = 0;
+      return;
+    }
+
+    struct timespec now;
+    clock_gettime(CLOCK_MONOTONIC, &now);
+    if (!mDomainLossTiming) {
+      mDomainLossTiming = true;
+      mDomainLossStart = now;
+    }
+    if (mDomainLossReported) {
+      return;
+    }
+    ++mDomainLostCycles;
+
+    // Slaves are still on their way to OP until the first complete exchange.
+    const long long elapsedNs = diffNs(mDomainLossStart, now);
+    const long long totalLossNs = mDomainLossAccumulatedNs + (elapsedNs > 0 ? elapsedNs : 0);
+    const long long lossUs = totalLossNs / PERIOD_NS;
+    const unsigned int reportAfterUs = mDomainExchangeStarted ? DOMAIN_LOSS_REPORT_US : DOMAIN_START_REPORT_US;
+    if (lossUs < reportAfterUs) {
+      return;
+    }
+    const char *const lossKind =
+        !mDomainExchangeStarted ? "not established" : ((domainState.wc_state == EC_WC_ZERO) ? "lost" : "incomplete");
+    const char *const deliveryEffect = (domainState.wc_state == EC_WC_ZERO) ? "outputs do not reach the slaves"
+                                                                            : "outputs do not reach all slaves";
+    DEVLOG_ERROR("ethercat[BusHandler]: Process data exchange %s for %lld ms (%u cycles, working counter %u), %s. "
+                 "Check the slave states and that the UpdateInterval of %lld us is longer than the frame round trip.\n",
+                 lossKind, lossUs / 1000, mDomainLostCycles, domainState.working_counter, deliveryEffect,
+                 static_cast<long long>(mConfig.mUpdateInterval));
+    mDomainLossReported = true;
   }
 
   void ECBusHandler::enableECCycle(bool paEnableFlag) {
@@ -404,11 +558,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
     if (paEnableFlag && mLoopPreparedFlag) {
       clock_gettime(CLOCK_MONOTONIC, &mWakeupTime);
-      mWakeupTime.tv_nsec += static_cast<long>(mConfig.mUpdateInterval) * PERIOD_NS;
-      while (mWakeupTime.tv_nsec >= NSEC_PER_SEC) {
-        mWakeupTime.tv_nsec -= NSEC_PER_SEC;
-        mWakeupTime.tv_sec++;
-      }
+      scheduleNextCycle();
       DEVLOG_INFO("[ECBusHandler]: EtherCAT cycle resumed.\n");
     }
   }
