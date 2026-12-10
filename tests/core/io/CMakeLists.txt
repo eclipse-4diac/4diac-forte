@@ -17,4 +17,5 @@ if (NOT FORTE_IO)
 
 forte_test_add_sourcefile_cpp(ioconfigfbcontrollertests.cpp)
 forte_test_add_sourcefile_cpp(iomastermultitests.cpp)
+forte_test_add_sourcefile_cpp(io_mapper_direction_tests.cpp)
 forte_test_add_sourcefile_cpp(io_mapper_tests.cpp)
