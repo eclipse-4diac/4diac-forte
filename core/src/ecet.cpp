@@ -34,7 +34,12 @@ namespace forte {
     clear();
   }
 
-  CEventChainExecutionThread::~CEventChainExecutionThread() = default;
+  CEventChainExecutionThread::~CEventChainExecutionThread() {
+    // End the thread here and not in ~CThreadBase: by then run() is pure virtual again, onAliveChanged() no longer
+    // wakes selfSuspend(), and the event lists are gone. A thread started just before destruction would call a pure
+    // virtual run() or never wake up.
+    end();
+  }
 
   void CEventChainExecutionThread::run() {
     while (isAlive()) { // thread is allowed to execute
