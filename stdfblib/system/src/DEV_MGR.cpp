@@ -81,6 +81,9 @@ namespace forte::iec61499::system {
   }
 
   void DEV_MGR::executeRQST() {
+    if (RESP().getCapacity() > 256) {
+      RESP() = CIEC_STRING();
+    }
     CommandParser parser(mCommand);
     EMGMResponse response = parser.parseMGMCommand(DST().getStorage(), RQST().getStorage());
     if (response == EMGMResponse::Ready) {
