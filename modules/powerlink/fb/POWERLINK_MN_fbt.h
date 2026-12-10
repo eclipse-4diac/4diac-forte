@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2012 - 2024 AIT
+ * Copyright (c) 2012 AIT
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -23,6 +23,8 @@
 #include "forte/datatypes/forte_array.h"
 #include "forte/datatypes/forte_array_fixed.h"
 #include "forte/datatypes/forte_array_variable.h"
+
+namespace forte::powerlink {
 
 class FORTE_POWERLINK_MN final : public CFunctionBlock {
     DECLARE_FIRMWARE_FB(FORTE_POWERLINK_MN)
@@ -90,3 +92,5 @@ class FORTE_POWERLINK_MN final : public CFunctionBlock {
       evt_INIT(paQI, paCDC_CFG, paAPP_CFG, paDEV_NAME, paQO, paSTATUS);
     }
 };
+
+} // namespace forte::powerlink

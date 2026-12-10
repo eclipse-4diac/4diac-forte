@@ -15,7 +15,11 @@
 #include "ProcessImageMatrix.h"
 #include "ModuleList.h"
 
-class TiXmlNode;
+namespace tinyxml2 {
+  class XMLElement;
+}
+
+namespace forte::powerlink {
 
 class CEplXmlReader {
   public:
@@ -35,10 +39,12 @@ class CEplXmlReader {
     CProcessImageMatrix *mProcImageOut;
     CProcessImageMatrix *mProcImageIn;
 
-    void createProcImageOut(TiXmlNode *paProcessImage);
-    void createProcImageIn(TiXmlNode *paProcessImage);
+    void createProcImageOut(const tinyxml2::XMLElement *paProcessImage);
+    void createProcImageIn(const tinyxml2::XMLElement *paProcessImage);
 
     int getModuleNr(const char *paIoId);
 };
+
+} // namespace forte::powerlink
 
 #endif

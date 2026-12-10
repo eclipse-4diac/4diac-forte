@@ -12,7 +12,9 @@
 #ifndef _MODULELIST_H_
 #define _MODULELIST_H_
 
-#include "../../../core/src/fortelist.h"
+#include <vector>
+
+namespace forte::powerlink {
 
 class CModuleList {
   public:
@@ -46,12 +48,12 @@ class CModuleList {
         IoModule &operator=(const IoModule &paObj);
     };
 
-    // std::vector<IoModule*> mModules;
-
-    typedef CSinglyLinkedList<IoModule *> TModuleList;
+    typedef std::vector<IoModule *> TModuleList;
     TModuleList mModules;
 
     unsigned int mNumberOfModules;
 };
+
+} // namespace forte::powerlink
 
 #endif

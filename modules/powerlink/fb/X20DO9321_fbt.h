@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2012 - 2024 AIT
+ * Copyright (c) 2012 AIT
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -24,6 +24,8 @@
 #include "forte/datatypes/forte_array.h"
 #include "forte/datatypes/forte_array_fixed.h"
 #include "forte/datatypes/forte_array_variable.h"
+
+namespace forte::powerlink {
 
 class FORTE_X20DO9321 final : public PowerlinkFunctionBlockDO {
     DECLARE_FIRMWARE_FB(FORTE_X20DO9321)
@@ -198,3 +200,5 @@ class FORTE_X20DO9321 final : public PowerlinkFunctionBlockDO {
                paDO11, paDO12, paQO, paCNIDO, paSTATUS);
     }
 };
+
+} // namespace forte::powerlink
