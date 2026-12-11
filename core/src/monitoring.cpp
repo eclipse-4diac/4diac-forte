@@ -189,21 +189,22 @@ namespace forte {
     std::span<const StringId> portNameList;
     CFunctionBlock *fB = getFB(paNameList, fbNameList, portNameList);
 
-    if (nullptr != fB) {
-      internal::SFBMonitoringEntry &fbMonitoringEntry(findOrCreateFBMonitoringEntry(fB, fbNameList));
-
+    if (nullptr != fB && !portNameList.empty()) {
       CIEC_ANY *dataVal = fB->getVar(portNameList);
       if (nullptr != dataVal) {
+        internal::SFBMonitoringEntry &fbMonitoringEntry(findOrCreateFBMonitoringEntry(fB, fbNameList));
         internal::addDataWatch(fbMonitoringEntry, portNameList, *dataVal);
         eRetVal = EMGMResponse::Ready;
-      } else {
+      } else if (portNameList.size() == 1) {
         TEventID eventId = fB->getFBInterfaceSpec().getEIID(portNameList.front());
         if (cgInvalidEventID != eventId) {
+          internal::SFBMonitoringEntry &fbMonitoringEntry(findOrCreateFBMonitoringEntry(fB, fbNameList));
           internal::addEventWatch(fbMonitoringEntry, portNameList, fB->getEIMonitorData(eventId));
           eRetVal = EMGMResponse::Ready;
         } else {
           eventId = fB->getFBInterfaceSpec().getEOID(portNameList.front());
           if (cgInvalidEventID != eventId) {
+            internal::SFBMonitoringEntry &fbMonitoringEntry(findOrCreateFBMonitoringEntry(fB, fbNameList));
             internal::addEventWatch(fbMonitoringEntry, portNameList, fB->getEOMonitorData(eventId));
             eRetVal = EMGMResponse::Ready;
           }
