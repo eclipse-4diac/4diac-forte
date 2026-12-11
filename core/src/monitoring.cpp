@@ -95,14 +95,14 @@ namespace forte {
       }
 
       void appendPortTag(std::string &paResponse, const TNameIdentifier &paPortId) {
-        paResponse += "<Port name=\""s;
+        paResponse.append("<Port name=\"");
         util::join(paPortId.cbegin(), paPortId.cend(), {}, cgNameDelimiter, paResponse);
-        paResponse += cgClosingXMLTag;
+        paResponse.append(cgClosingXMLTag);
       }
 
       void appendDataWatch(std::string &paResponse, CDataWatchEntry &paDataWatchEntry) {
         appendPortTag(paResponse, paDataWatchEntry.getPortId());
-        paResponse += "<Data value=\""s;
+        paResponse.append("<Data value=\"");
 
         auto start = paResponse.size();
         paDataWatchEntry.mDataBuffer->toString(paResponse);
@@ -119,17 +119,17 @@ namespace forte {
             default: break;
           }
         }
-        paResponse += "\" forced=\""s;
-        paResponse += (paDataWatchEntry.mForced) ? "true"s : "false"s;
-        paResponse += "\"/></Port>"s;
+        paResponse.append("\" forced=\"");
+        paResponse.append((paDataWatchEntry.mForced) ? "true" : "false");
+        paResponse.append("\"/></Port>");
       }
 
       void appendEventWatch(std::string &paResponse, CEventWatchEntry &paEventWatchEntry) {
         appendPortTag(paResponse, paEventWatchEntry.getPortId());
 
-        paResponse += "<Data value=\""s;
+        paResponse.append("<Data value=\"");
         paResponse.append(std::to_string(paEventWatchEntry.mEventDataBuf));
-        paResponse += "\"/>\n</Port>"s;
+        paResponse.append("\"/>\n</Port>");
       }
     } // namespace
 
@@ -327,16 +327,23 @@ namespace forte {
 
   void CMonitoringHandler::readResourceWatches(std::string &paResponse) {
     if (!mFBMonitoringList.empty()) {
-      paResponse += "<Resource name=\""s;
-      paResponse += mResource.getInstanceName();
-      paResponse += internal::cgClosingXMLTag;
+      size_t estimatedSize = 32 + std::strlen(mResource.getInstanceName());
+      for (const auto &monitoringEntry : mFBMonitoringList) {
+        estimatedSize += 24 + monitoringEntry.getFullFBName().size() +
+                         (monitoringEntry.mWatchedDataPoints.size() + monitoringEntry.mWatchedEventPoints.size()) * 64;
+      }
+      paResponse.reserve(paResponse.size() + estimatedSize);
+
+      paResponse.append("<Resource name=\"");
+      paResponse.append(mResource.getInstanceName());
+      paResponse.append(internal::cgClosingXMLTag);
 
       updateMonitoringData();
 
       for (auto &monitoringEntry : mFBMonitoringList) {
-        paResponse += "<FB name=\""s;
-        paResponse += monitoringEntry.getFullFBName();
-        paResponse += internal::cgClosingXMLTag;
+        paResponse.append("<FB name=\"");
+        paResponse.append(monitoringEntry.getFullFBName());
+        paResponse.append(internal::cgClosingXMLTag);
 
         // add the data watches
         for (auto &dataWatch : monitoringEntry.mWatchedDataPoints) {
@@ -348,9 +355,9 @@ namespace forte {
           internal::appendEventWatch(paResponse, eventWatch);
         }
 
-        paResponse += "</FB>"s;
+        paResponse.append("</FB>");
       }
-      paResponse += "</Resource>"s;
+      paResponse.append("</Resource>");
     }
   }
 
