@@ -16,6 +16,22 @@ if (NOT FORTE_COM_ETH)
     return()
 endif ()
 
+set(FORTE_UDP_LATEST_DRAIN_LIMIT
+        "64"
+        CACHE STRING "Maximum number of datagrams drained by a UDP latest poll"
+)
+mark_as_advanced(FORTE_UDP_LATEST_DRAIN_LIMIT)
+if (NOT "${FORTE_UDP_LATEST_DRAIN_LIMIT}" MATCHES "^[1-9][0-9]*$"
+        OR FORTE_UDP_LATEST_DRAIN_LIMIT LESS 2
+        OR FORTE_UDP_LATEST_DRAIN_LIMIT GREATER 65535)
+    message(FATAL_ERROR "FORTE_UDP_LATEST_DRAIN_LIMIT must be an integer between 2 and 65535")
+endif ()
+
+configure_file(com_impl_config.h.in
+        "${CMAKE_CURRENT_BINARY_DIR}/com_impl_config.h"
+)
+target_include_directories(forte-core PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+
 target_sources(forte-core PRIVATE
         net.cpp
         net.h

@@ -17,6 +17,7 @@
 #include <string_view>
 
 #include "forte/com/factory.h"
+#include "com_impl_config.h"
 #include "forte/stringid.h"
 #include "forte_boost_output_support.h"
 #include "socket_test_helpers.h"
@@ -87,6 +88,16 @@ namespace forte::com::test {
         std::string mConfig;
         std::unique_ptr<ComChannel<ComBuffer>> mChannel;
     };
+
+    bool udpLatestDrainLimitIsSafe() {
+      if (forte::com::impl::cgUdpLatestDrainLimit <= 64) {
+        return true;
+      }
+      BOOST_TEST_MESSAGE(
+          "UDP latest bounded-drain tests require cgUdpLatestDrainLimit <= 64; larger bursts may overflow "
+          "the socket receive queue");
+      return false;
+    }
   } // namespace
 
   BOOST_FIXTURE_TEST_SUITE(UDP_LATEST_CHANNEL, UDPLatestFixture)
@@ -112,6 +123,25 @@ namespace forte::com::test {
     BOOST_TEST_REQUIRE(sendDatagram(mServer, mPeer, std::string_view{}));
     BOOST_TEST(mChannel->poll() == ComResult::Async);
     BOOST_TEST(mObserver.mReceived.empty());
+    BOOST_TEST(mChannel->poll() == ComResult::WouldBlock);
+    BOOST_TEST(mChannel->close() == ComResult::Ok);
+  }
+
+  BOOST_AUTO_TEST_CASE(BOUNDED_DRAIN_LEAVES_REMAINDER_FOR_NEXT_POLL,
+                       *boost::unit_test::precondition([](boost::unit_test::test_unit_id) {
+                         return udpLatestDrainLimitIsSafe();
+                       })) {
+    BOOST_TEST_REQUIRE(openChannel(32) == ComResult::Ok);
+    BOOST_TEST_REQUIRE(establishPeer());
+
+    for (std::size_t index = 0; index <= forte::com::impl::cgUdpLatestDrainLimit; ++index) {
+      BOOST_TEST_REQUIRE(sendDatagram(mServer, mPeer, std::to_string(index)));
+    }
+
+    BOOST_TEST(mChannel->poll() == ComResult::Async);
+    BOOST_TEST(mObserver.mReceived == std::to_string(forte::com::impl::cgUdpLatestDrainLimit - 1));
+    BOOST_TEST(mChannel->poll() == ComResult::Async);
+    BOOST_TEST(mObserver.mReceived == std::to_string(forte::com::impl::cgUdpLatestDrainLimit));
     BOOST_TEST(mChannel->poll() == ComResult::WouldBlock);
     BOOST_TEST(mChannel->close() == ComResult::Ok);
   }
@@ -191,6 +221,28 @@ namespace forte::com::test {
     BOOST_TEST_REQUIRE(sendDatagram(firstClient, mAddress, std::string_view{}));
     BOOST_TEST(mChannel->poll() == ComResult::Async);
     BOOST_TEST(mObserver.mReceived.empty());
+    BOOST_TEST(mChannel->poll() == ComResult::WouldBlock);
+    BOOST_TEST(mChannel->close() == ComResult::Ok);
+  }
+
+  BOOST_AUTO_TEST_CASE(BOUNDED_DRAIN_EXCLUDES_FIRST_DATAGRAM,
+                       *boost::unit_test::precondition([](boost::unit_test::test_unit_id) {
+                         return udpLatestDrainLimitIsSafe();
+                       })) {
+    BOOST_TEST_REQUIRE(openChannel(32, 1) == ComResult::Ok);
+    const Socket client{::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
+    BOOST_TEST_REQUIRE(static_cast<bool>(client));
+    BOOST_TEST_REQUIRE(client.setNonBlocking() == 0);
+
+    BOOST_TEST_REQUIRE(sendDatagram(client, mAddress, "first"));
+    for (std::size_t index = 0; index <= forte::com::impl::cgUdpLatestDrainLimit; ++index) {
+      BOOST_TEST_REQUIRE(sendDatagram(client, mAddress, std::to_string(index)));
+    }
+
+    BOOST_TEST(mChannel->poll() == ComResult::Async);
+    BOOST_TEST(mObserver.mReceived == std::to_string(forte::com::impl::cgUdpLatestDrainLimit - 1));
+    BOOST_TEST(mChannel->poll() == ComResult::Async);
+    BOOST_TEST(mObserver.mReceived == std::to_string(forte::com::impl::cgUdpLatestDrainLimit));
     BOOST_TEST(mChannel->poll() == ComResult::WouldBlock);
     BOOST_TEST(mChannel->close() == ComResult::Ok);
   }
