@@ -22,10 +22,10 @@ namespace {
     public:
       bool parseOption(const std::string_view paArgument) override {
         if (dlopen(paArgument.data(), RTLD_NOW | RTLD_GLOBAL)) {
-          DEVLOG_INFO("Loaded module '%s'\n", paArgument.data());
+          forte::util::log::info("Loaded module '{}'", paArgument);
           return true;
         }
-        DEVLOG_ERROR("Could not load module '%s'\n", paArgument.data());
+        forte::util::log::error("Could not load module '{}'", paArgument);
         return false;
       }
   };
