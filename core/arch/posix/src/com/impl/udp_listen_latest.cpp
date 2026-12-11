@@ -16,6 +16,7 @@
 
 #include "forte/stringid.h"
 #include "forte/com/factory.h"
+#include "com_impl_config.h"
 
 using namespace forte::literals;
 
@@ -42,7 +43,8 @@ namespace forte::com::impl {
       }
     }
 
-    const auto latestResult = net::drainLatest(getSocket(), getBuffer().data(), getMaxReceiveSize());
+    const auto latestResult =
+        net::drainLatest(getSocket(), getBuffer().data(), getMaxReceiveSize(), cgUdpLatestDrainLimit);
     if (latestResult.mResult == ComResult::WouldBlock) {
       return firstResult;
     }

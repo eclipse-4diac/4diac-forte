@@ -12,7 +12,8 @@
 #############################################################################
 
 if (FORTE_COM_ETH)
-    forte_test_add_inc_directories(${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/core/arch/win32/src)
+    forte_test_add_inc_directories(${CMAKE_CURRENT_SOURCE_DIR} ${PROJECT_SOURCE_DIR}/core/arch/win32/src
+            ${PROJECT_BINARY_DIR}/core/arch/win32/src/com/impl)
     forte_test_add_sourcefile_cpp(socket_test_helpers.cpp)
     forte_test_add_sourcefile_cpp(net_tests.cpp)
 endif ()

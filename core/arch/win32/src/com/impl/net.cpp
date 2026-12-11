@@ -262,22 +262,24 @@ namespace forte::com::impl::net {
     return ComResult::WouldBlock;
   }
 
-  ComResultValue<std::size_t>
-  drainLatest(const Socket &paSocket, void *const paBuffer, const std::size_t paMaxReceiveSize) {
-    if (paMaxReceiveSize == 0) {
+  ComResultValue<std::size_t> drainLatest(const Socket &paSocket,
+                                          void *const paBuffer,
+                                          const std::size_t paMaxReceiveSize,
+                                          const std::size_t paMaxDatagrams) {
+    if (paMaxReceiveSize == 0 || paMaxDatagrams == 0) {
       return {.mResult = ComResult::WouldBlock};
     }
 
-    bool received = false;
+    std::size_t datagramsReceived = 0;
     std::size_t latestBytesReceived = 0;
-    while (true) {
+    while (datagramsReceived < paMaxDatagrams) {
       DWORD flags = 0;
       DWORD bytesReceived = 0;
       WSABUF buffer{.len = static_cast<ULONG>(paMaxReceiveSize), .buf = reinterpret_cast<CHAR *>(paBuffer)};
       if (WSARecv(paSocket.get(), &buffer, 1, &bytesReceived, &flags, nullptr, nullptr)) {
         if (const int error = WSAGetLastError(); error != WSAEMSGSIZE) {
           const ComResult result = mapSocketError(error, ComResult::RecvFailed);
-          if (result == ComResult::WouldBlock && received) {
+          if (result == ComResult::WouldBlock && datagramsReceived) {
             return {.mValue = latestBytesReceived};
           }
           return {.mResult = result};
@@ -285,8 +287,9 @@ namespace forte::com::impl::net {
         bytesReceived = buffer.len; // truncated message; use full buffer len
       }
 
-      received = true;
+      datagramsReceived++;
       latestBytesReceived = static_cast<std::size_t>(bytesReceived);
     }
+    return {.mValue = latestBytesReceived};
   }
 } // namespace forte::com::impl::net

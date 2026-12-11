@@ -41,5 +41,6 @@ namespace forte::com::impl::net {
 
   ComResult probeStreamReceive(const Socket &paSocket) noexcept;
 
-  ComResultValue<std::size_t> drainLatest(const Socket &paSocket, void *paBuffer, std::size_t paMaxReceiveSize);
+  ComResultValue<std::size_t>
+  drainLatest(const Socket &paSocket, void *paBuffer, std::size_t paMaxReceiveSize, std::size_t paMaxDatagrams);
 } // namespace forte::com::impl::net
