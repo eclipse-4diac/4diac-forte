@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2024 AIT
+ * Copyright (c) 2024 AIT, HR Agrartechnik GmbH
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -8,9 +8,12 @@
  *
  * Contributors:
  *   Michael Gafert - abstracted functions for better reusability
+ *   Franz Höpfinger - map all channels of a module
  *******************************************************************************/
 
 #include "PowerlinkFunctionBlockAO.h"
+
+namespace forte::powerlink {
 
 void PowerlinkFunctionBlockAO::cnSynchCallback() {
   CEplStackWrapper &eplStack = CEplStackWrapper::getInstance();
@@ -52,12 +55,16 @@ void PowerlinkFunctionBlockAO::executePowerlinkEvent(const TEventID paEIID,
           var_CNID.getUnsignedValue(), var_MODID.getUnsignedValue());
 
       if (moduleIOs) {
-        // Outputs (process inputs) always start with i = 0
-        // Check xap.xml if a BitUnused is present
-        for (unsigned int i = 0; i < moduleIOs->getNrOfEntries() - 1; i++) {
-          eplMapping.mCurrentValues.pushBack(new EplMapping::EplMappingValues(
+        // the stack callback iterates the mapping, a repeated INIT replaces it
+        sync.lock();
+        eplMapping.clear();
+        // Outputs (process inputs) always start with i = 0; surplus channels, e.g., a
+        // trailing BitUnused of older configurations, are ignored as there is no pin for them
+        for (unsigned int i = 0; i < moduleIOs->getNrOfEntries(); i++) {
+          eplMapping.mCurrentValues.push_back(new EplMapping::EplMappingValues(
               moduleIOs->getEntry(i)[0], moduleIOs->getEntry(i)[1], moduleIOs->getEntry(i)[2]));
         }
+        sync.unlock();
 
         delete moduleIOs;
         eplStack.registerCallback(this);
@@ -72,11 +79,11 @@ void PowerlinkFunctionBlockAO::executePowerlinkEvent(const TEventID paEIID,
   } else if (paEIID == scmEventREQID) {
     if (var_QI == true && initOk) {
       sync.lock();
-      EplMapping::TEplMappingList::Iterator itEnd = eplMapping.mCurrentValues.end();
-      EplMapping::TEplMappingList::Iterator it = eplMapping.mCurrentValues.begin();
+      EplMapping::TEplMappingList::iterator itEnd = eplMapping.mCurrentValues.end();
+      EplMapping::TEplMappingList::iterator it = eplMapping.mCurrentValues.begin();
       for (TPortId i = 3; i < getFBInterfaceSpec().getNumDIs() && it != itEnd; i++, ++it) {
         short ioVal = static_cast<CIEC_INT *>(getDI(i))->getSignedValue();
-        *reinterpret_cast<short *>(it->mCurrentValue) = ioVal;
+        *reinterpret_cast<short *>((*it)->mCurrentValue) = ioVal;
       }
       sync.unlock();
     }
@@ -84,3 +91,5 @@ void PowerlinkFunctionBlockAO::executePowerlinkEvent(const TEventID paEIID,
     sendOutputEvent(scmEventCNFID, paECET);
   }
 }
+
+} // namespace forte::powerlink

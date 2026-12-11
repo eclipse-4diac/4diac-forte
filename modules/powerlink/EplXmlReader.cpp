@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2012 - 2024 AIT, ACIN, fortiss GmbH
+ * Copyright (c) 2012 AIT, ACIN, fortiss GmbH, HR Agrartechnik GmbH
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -9,6 +9,7 @@
  * Contributors:
  *   Filip Andren, Alois Zoitl - initial API and implementation and/or initial documentation
  *   Michael Gafert - changed logging
+ *   Franz Höpfinger - migration to tinyxml2
  *******************************************************************************/
 #include "EplXmlReader.h"
 
@@ -17,11 +18,14 @@
 #include <iostream>
 #include <fstream>
 #include <string.h>
+#include <string>
 #include "forte/util/devlog.h"
 #include "forte/util/string_utils.h"
-#include <tinyxml.h>
+#include <tinyxml2.h>
 
 using namespace std;
+
+namespace forte::powerlink {
 
 CEplXmlReader::CEplXmlReader(CProcessImageMatrix *paIn, CProcessImageMatrix *paOut) {
   mProcImageIn = paIn;
@@ -40,60 +44,75 @@ void CEplXmlReader::setProcessImageOut(CProcessImageMatrix *paOut) {
 }
 
 void CEplXmlReader::readXmlFile(const char *paFileName) {
+  tinyxml2::XMLDocument xmlDoc;
 
-  TiXmlDocument xmlDoc(paFileName);
+  if (xmlDoc.LoadFile(paFileName) != tinyxml2::XML_SUCCESS) {
+    DEVLOG_ERROR("[powerlink] Could not open file %s: %s\n", paFileName, xmlDoc.ErrorStr());
+    return;
+  }
 
-  if (xmlDoc.LoadFile()) {
-    TiXmlNode *appProcess = xmlDoc.FirstChild("ApplicationProcess");
-    TiXmlNode *processImageIn;
-    for (TiXmlNode *processImage = appProcess->ToElement()->FirstChild("ProcessImage"); processImage != nullptr;
-         processImage = processImage->NextSibling("ProcessImage")) {
-      if (strcmp(processImage->ToElement()->Attribute("type"), "output") == 0) {
-        createProcImageOut(processImage);
-      } else if (strcmp(processImage->ToElement()->Attribute("type"), "input") == 0) {
-        processImageIn = processImage;
-      }
+  const tinyxml2::XMLElement *appProcess = xmlDoc.FirstChildElement("ApplicationProcess");
+  if (appProcess == nullptr) {
+    DEVLOG_ERROR("[powerlink] No ApplicationProcess element in %s\n", paFileName);
+    return;
+  }
+
+  // the output image has to be processed first as the input image refers to its module numbers
+  const tinyxml2::XMLElement *processImageIn = nullptr;
+  for (const tinyxml2::XMLElement *processImage = appProcess->FirstChildElement("ProcessImage");
+       processImage != nullptr; processImage = processImage->NextSiblingElement("ProcessImage")) {
+    if (processImage->Attribute("type", "output") != nullptr) {
+      createProcImageOut(processImage);
+    } else if (processImage->Attribute("type", "input") != nullptr) {
+      processImageIn = processImage;
     }
+  }
+  if (processImageIn != nullptr) {
     createProcImageIn(processImageIn);
-  } else {
-    DEVLOG_ERROR("[powerlink] Could not open file %s\n", paFileName);
   }
 }
 
-void CEplXmlReader::createProcImageOut(TiXmlNode *paProcessImage) {
+void CEplXmlReader::createProcImageOut(const tinyxml2::XMLElement *paProcessImage) {
   int currentCnId = -1;
   int currentModuleNr = -1;
-  char currentModuleId[256];
+  std::string currentModuleId;
   int currentIoNr = -1;
 
-  TiXmlNode *channel;
-  for (channel = paProcessImage->FirstChild("Channel"); channel != nullptr; channel = channel->NextSibling("Channel")) {
+  for (const tinyxml2::XMLElement *channel = paProcessImage->FirstChildElement("Channel"); channel != nullptr;
+       channel = channel->NextSiblingElement("Channel")) {
+    // Get "Name" attribute
+    const char *ioName = channel->Attribute("Name");
+    if (ioName == nullptr) {
+      DEVLOG_ERROR("[powerlink] Channel without Name attribute ignored\n");
+      continue;
+    }
+
     // New IO
     currentIoNr++;
 
-    // Get "Name" attribute
-    const char *ioName = channel->ToElement()->Attribute("Name");
-    char *nameStr = new char[strlen(ioName) + 1];
-    strcpy(nameStr, ioName);
+    std::string nameStr(ioName);
 
     // Get CN ID
-    char *pch = strtok(nameStr, ".CN");
+    char *pch = strtok(nameStr.data(), ".CN");
     int cnId = forte::util::strtol(pch, 0, 10);
 
     // Get module ID
-    char *modId = strtok(nullptr, ".");
+    const char *modId = strtok(nullptr, ".");
+    if (modId == nullptr) {
+      modId = "";
+    }
 
     // Get dataSize
-    const char *temp = channel->ToElement()->Attribute("dataSize");
+    const char *temp = channel->Attribute("dataSize");
     int dSize = forte::util::strtoul(temp, 0, 10);
 
     // Get PIOffset
-    temp = channel->ToElement()->Attribute("PIOffset");
+    temp = channel->Attribute("PIOffset");
     long piOffset = forte::util::strtol(temp, nullptr, 16);
 
     // Get BitOffset
     long bitOffset = 0;
-    temp = channel->ToElement()->Attribute("BitOffset");
+    temp = channel->Attribute("BitOffset");
     if (temp != nullptr) {
       bitOffset = forte::util::strtol(temp, nullptr, 16);
     }
@@ -102,7 +121,7 @@ void CEplXmlReader::createProcImageOut(TiXmlNode *paProcessImage) {
     if (cnId != currentCnId) { // New CN
       currentCnId = cnId;
       currentModuleNr = 0;
-      strcpy(currentModuleId, modId);
+      currentModuleId = modId;
       currentIoNr = 0;
 
       mModuleListOut.addEntry(ioName, piOffset, bitOffset, currentModuleNr);
@@ -111,19 +130,19 @@ void CEplXmlReader::createProcImageOut(TiXmlNode *paProcessImage) {
     } else if (mModuleListOut.moduleNameExist(
                    ioName)) { // IO name exist => this must be a new module with same brand as another
       currentModuleNr++;
-      strcpy(currentModuleId, modId);
+      currentModuleId = modId;
       currentIoNr = 0;
 
       mModuleListOut.addEntry(ioName, piOffset, bitOffset, currentModuleNr);
       mProcImageOut->addEntry(cnId, currentModuleNr, currentIoNr, dSize, piOffset, bitOffset);
 
-    } else if (strcmp(modId, currentModuleId) == 0) { // same module ID as IO before => must be same module
+    } else if (currentModuleId == modId) { // same module ID as IO before => must be same module
 
       mProcImageOut->addEntry(cnId, currentModuleNr, currentIoNr, dSize, piOffset, bitOffset);
 
     } else { // new module ID => new module
       currentModuleNr++;
-      strcpy(currentModuleId, modId);
+      currentModuleId = modId;
       currentIoNr = 0;
 
       mModuleListOut.addEntry(ioName, piOffset, bitOffset, currentModuleNr);
@@ -132,45 +151,50 @@ void CEplXmlReader::createProcImageOut(TiXmlNode *paProcessImage) {
 
     DEVLOG_DEBUG("[powerlink] << %d, %d, %d, %d, %d, %d, %d\n", currentCnId, currentModuleNr, ioName, currentIoNr,
                  dSize, piOffset, bitOffset);
-
-    delete[] nameStr;
   }
 }
 
-void CEplXmlReader::createProcImageIn(TiXmlNode *paProcessImage) {
+void CEplXmlReader::createProcImageIn(const tinyxml2::XMLElement *paProcessImage) {
   int currentCnId = -1;
   int currentModuleNr = -1;
-  char currentModuleId[256];
+  std::string currentModuleId;
   int currentIoNr = -1;
 
-  TiXmlNode *channel;
-  for (channel = paProcessImage->FirstChild("Channel"); channel != nullptr; channel = channel->NextSibling("Channel")) {
+  for (const tinyxml2::XMLElement *channel = paProcessImage->FirstChildElement("Channel"); channel != nullptr;
+       channel = channel->NextSiblingElement("Channel")) {
+    // Get "Name" attribute
+    const char *ioName = channel->Attribute("Name");
+    if (ioName == nullptr) {
+      DEVLOG_ERROR("[powerlink] Channel without Name attribute ignored\n");
+      continue;
+    }
+
     // New IO
     currentIoNr++;
 
-    // Get "Name" attribute
-    const char *ioName = channel->ToElement()->Attribute("Name");
-    char *nameStr = new char[strlen(ioName) + 1];
-    strcpy(nameStr, ioName);
+    std::string nameStr(ioName);
 
     // Get CN ID
-    char *pch = strtok(nameStr, ".CN");
+    char *pch = strtok(nameStr.data(), ".CN");
     int cnId = forte::util::strtoul(pch, 0, 10);
 
     // Get module ID
-    char *modId = strtok(nullptr, ".");
+    const char *modId = strtok(nullptr, ".");
+    if (modId == nullptr) {
+      modId = "";
+    }
 
     // Get dataSize
-    const char *temp = channel->ToElement()->Attribute("dataSize");
+    const char *temp = channel->Attribute("dataSize");
     int dSize = forte::util::strtoul(temp, 0, 10);
 
     // Get PIOffset
-    temp = channel->ToElement()->Attribute("PIOffset");
+    temp = channel->Attribute("PIOffset");
     long piOffset = forte::util::strtol(temp, nullptr, 16);
 
     // Get BitOffset
     long bitOffset = 0;
-    temp = channel->ToElement()->Attribute("BitOffset");
+    temp = channel->Attribute("BitOffset");
     if (temp != nullptr) {
       bitOffset = forte::util::strtol(temp, nullptr, 16);
     }
@@ -181,7 +205,7 @@ void CEplXmlReader::createProcImageIn(TiXmlNode *paProcessImage) {
 
       currentModuleNr = getModuleNr(ioName);
 
-      strcpy(currentModuleId, modId);
+      currentModuleId = modId;
       currentIoNr = 0;
 
       mModuleListIn.addEntry(ioName, piOffset, bitOffset, currentModuleNr);
@@ -192,13 +216,13 @@ void CEplXmlReader::createProcImageIn(TiXmlNode *paProcessImage) {
 
       currentModuleNr = getModuleNr(ioName);
 
-      strcpy(currentModuleId, modId);
+      currentModuleId = modId;
       currentIoNr = 0;
 
       mModuleListIn.addEntry(ioName, piOffset, bitOffset, currentModuleNr);
       mProcImageIn->addEntry(cnId, currentModuleNr, currentIoNr, dSize, piOffset, bitOffset);
 
-    } else if (strcmp(modId, currentModuleId) == 0) { // same module ID as IO before => must be same module
+    } else if (currentModuleId == modId) { // same module ID as IO before => must be same module
 
       mProcImageIn->addEntry(cnId, currentModuleNr, currentIoNr, dSize, piOffset, bitOffset);
 
@@ -206,7 +230,7 @@ void CEplXmlReader::createProcImageIn(TiXmlNode *paProcessImage) {
 
       currentModuleNr = getModuleNr(ioName);
 
-      strcpy(currentModuleId, modId);
+      currentModuleId = modId;
       currentIoNr = 0;
 
       mModuleListIn.addEntry(ioName, piOffset, bitOffset, currentModuleNr);
@@ -215,27 +239,23 @@ void CEplXmlReader::createProcImageIn(TiXmlNode *paProcessImage) {
 
     DEVLOG_DEBUG("[powerlink] << %d, %d, %d, %d, %d, %d, %d\n", currentCnId, currentModuleNr, ioName, currentIoNr,
                  dSize, piOffset, bitOffset);
-
-    delete[] nameStr;
   }
 }
 
 int CEplXmlReader::getModuleNr(const char *paIoId) {
-  char localCopy[256];
-  strcpy(localCopy, paIoId);
+  // the module is identified by the first two parts of the IO name, e.g., CN1.M01
+  std::string localCopy(paIoId);
+  const char *cnPart = strtok(localCopy.data(), ".");
+  const char *modulePart = strtok(nullptr, ".");
+  std::string dest = std::string(cnPart != nullptr ? cnPart : "") + "." + (modulePart != nullptr ? modulePart : "");
 
-  char dest[256];
-  char *pch = strtok(localCopy, ".");
-  strcpy(dest, pch);
-  strcat(dest, ".");
-  pch = strtok(nullptr, ".");
-  strcat(dest, pch);
-
-  int occurences = mModuleListIn.getNrOfModules(dest);
-  int modNr = mModuleListOut.getModuleNr(dest, occurences + 1);
+  int occurences = mModuleListIn.getNrOfModules(dest.c_str());
+  int modNr = mModuleListOut.getModuleNr(dest.c_str(), occurences + 1);
   if (modNr == -1) {
-    DEVLOG_ERROR("[powerlink] Could not find module number for %s\n", dest);
+    DEVLOG_ERROR("[powerlink] Could not find module number for %s\n", dest.c_str());
   }
 
   return modNr;
 }
+
+} // namespace forte::powerlink

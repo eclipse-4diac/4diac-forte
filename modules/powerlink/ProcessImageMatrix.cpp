@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2012 AIT, fortiss GmbH
+ * Copyright (c) 2012 AIT, fortiss GmbH, HR Agrartechnik GmbH
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -8,8 +8,11 @@
  *
  * Contributors:
  *   Filip Andren, Alois Zoitl - initial API and implementation and/or initial documentation
+ *   Franz Höpfinger - process image bounds check
  *******************************************************************************/
 #include "ProcessImageMatrix.h"
+
+namespace forte::powerlink {
 
 CProcessImageMatrix::CProcessImageMatrix() {
   mBitSize = 0;
@@ -26,7 +29,7 @@ void CProcessImageMatrix::addEntry(unsigned int paCN,
                                    unsigned int paDataSize,
                                    unsigned int paPiOffset,
                                    unsigned int paBitOffset) {
-  mMatrix.pushBack(new SChannelEntry(paCN, paModule, paIoId, paDataSize, paPiOffset, paBitOffset));
+  mMatrix.push_back(new SChannelEntry(paCN, paModule, paIoId, paDataSize, paPiOffset, paBitOffset));
 
   // Check if 8, 16, 32 bit aligned
   if ((paDataSize % 32 == 0) || (paDataSize % 16 == 0) || (paDataSize % 8 == 0)) {
@@ -44,12 +47,12 @@ void CProcessImageMatrix::addEntry(unsigned int paCN,
 unsigned int *CProcessImageMatrix::getEntry(unsigned int paCN, unsigned int paModule, unsigned int paIoId) {
   static unsigned int data[3] = {0, 0, 0};
 
-  TChannelList::Iterator itEnd = mMatrix.end();
-  for (TChannelList::Iterator it = mMatrix.begin(); it != itEnd; ++it) {
-    if (it->mCN == paCN && it->mModuleId == paModule && it->mIOid == paIoId) {
-      data[0] = it->mDataSize;
-      data[1] = it->mPIOffset;
-      data[2] = it->mBitOffset;
+  TChannelList::iterator itEnd = mMatrix.end();
+  for (TChannelList::iterator it = mMatrix.begin(); it != itEnd; ++it) {
+    if ((*it)->mCN == paCN && (*it)->mModuleId == paModule && (*it)->mIOid == paIoId) {
+      data[0] = (*it)->mDataSize;
+      data[1] = (*it)->mPIOffset;
+      data[2] = (*it)->mBitOffset;
       return data;
     }
   }
@@ -61,13 +64,13 @@ unsigned int *CProcessImageMatrix::getEntry(unsigned int paCN, unsigned int paMo
 unsigned int *CProcessImageMatrix::getEntry(unsigned int paIndex) {
   if (paIndex < mNumberOfEntries) {
     static unsigned int data[3] = {0, 0, 0};
-    TChannelList::Iterator it = mMatrix.begin();
+    TChannelList::iterator it = mMatrix.begin();
     for (unsigned int i = 0; i < paIndex; i++) {
       ++it;
     }
-    data[0] = it->mDataSize;
-    data[1] = it->mPIOffset;
-    data[2] = it->mBitOffset;
+    data[0] = (*it)->mDataSize;
+    data[1] = (*it)->mPIOffset;
+    data[2] = (*it)->mBitOffset;
     return data;
   }
 
@@ -81,14 +84,14 @@ unsigned int CProcessImageMatrix::getNrOfEntries() const {
 CProcessImageMatrix *CProcessImageMatrix::getModuleEntries(unsigned int paCN, unsigned int paModule) {
   CProcessImageMatrix *newMatrix = nullptr;
 
-  TChannelList::Iterator itEnd = mMatrix.end();
-  for (TChannelList::Iterator it(mMatrix.begin()); it != itEnd; ++it) {
-    if (it->mCN == paCN && it->mModuleId == paModule) {
+  TChannelList::iterator itEnd = mMatrix.end();
+  for (TChannelList::iterator it(mMatrix.begin()); it != itEnd; ++it) {
+    if ((*it)->mCN == paCN && (*it)->mModuleId == paModule) {
       if (newMatrix == nullptr) {
         newMatrix = new CProcessImageMatrix();
       }
 
-      newMatrix->addEntry(it->mCN, it->mModuleId, it->mIOid, it->mDataSize, it->mPIOffset, it->mBitOffset);
+      newMatrix->addEntry((*it)->mCN, (*it)->mModuleId, (*it)->mIOid, (*it)->mDataSize, (*it)->mPIOffset, (*it)->mBitOffset);
     }
   }
 
@@ -104,9 +107,23 @@ unsigned long CProcessImageMatrix::getProcessImageSize() const {
   return (unsigned long) mBitSize / 8;
 }
 
-void CProcessImageMatrix::clearAll() {
-  while (!mMatrix.isEmpty()) {
-    delete *(TChannelList::Iterator) mMatrix.begin();
-    mMatrix.popFront();
+bool CProcessImageMatrix::fitsInto(unsigned long paImageSize) const {
+  for (const SChannelEntry *entry : mMatrix) {
+    const unsigned long byteSize = (entry->mDataSize + 7) / 8;
+    if (entry->mPIOffset > paImageSize || byteSize > paImageSize - entry->mPIOffset) {
+      return false;
+    }
   }
+  return true;
 }
+
+void CProcessImageMatrix::clearAll() {
+  for (SChannelEntry *entry : mMatrix) {
+    delete entry;
+  }
+  mMatrix.clear();
+  mBitSize = 0;
+  mNumberOfEntries = 0;
+}
+
+} // namespace forte::powerlink
