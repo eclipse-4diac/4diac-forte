@@ -31,6 +31,7 @@ namespace forte::com::impl {
       ComResultValue<std::size_t> recv() override;
 
       bool mConnected = false;
+      sockaddr_storage mPeerAddress{};
   };
 
 } // namespace forte::com::impl

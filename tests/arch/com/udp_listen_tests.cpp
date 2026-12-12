@@ -136,8 +136,14 @@ namespace forte::com::test {
     const Socket client{::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
     BOOST_TEST_REQUIRE(static_cast<bool>(client));
     BOOST_TEST_REQUIRE(client.setNonBlocking() == 0);
+    const Socket otherClient{::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
+    BOOST_TEST_REQUIRE(static_cast<bool>(otherClient));
+    BOOST_TEST_REQUIRE(otherClient.setNonBlocking() == 0);
     BOOST_TEST_REQUIRE(sendDatagram(client, mAddress, "part"));
+    BOOST_TEST_REQUIRE(sendDatagram(otherClient, mAddress, "other peer"));
     BOOST_TEST_REQUIRE(waitForChannelData(mChannel));
+    BOOST_TEST(mObserver.mReceived == "part");
+    BOOST_TEST(mChannel.poll() == ComResult::UnexpectedPeer);
     BOOST_TEST(mObserver.mReceived == "part");
 
     BOOST_TEST_REQUIRE(sendDatagram(client, mAddress, "ial"));
@@ -170,6 +176,37 @@ namespace forte::com::test {
     BOOST_TEST(mChannel.send(ComBuffer(response)) == ComResult::Ok);
     BOOST_TEST_REQUIRE(receiveDatagram(client, response));
 
+    BOOST_TEST(mChannel.close() == ComResult::Ok);
+  }
+
+  BOOST_AUTO_TEST_CASE(DISCARDS_DATAGRAMS_FROM_OTHER_PEERS) {
+    BOOST_TEST_REQUIRE(mChannel.setMaxReceiveSize(32) == ComResult::Ok);
+    BOOST_TEST_REQUIRE(mChannel.setMinReceiveSize(1) == ComResult::Ok);
+    BOOST_TEST_REQUIRE(mChannel.open("127.0.0.1:0", {}) == ComResult::Ok);
+    BOOST_TEST_REQUIRE(getBoundLoopbackAddress(mChannel.getSocket(), mAddress));
+
+    const Socket firstClient{::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
+    BOOST_TEST_REQUIRE(static_cast<bool>(firstClient));
+    BOOST_TEST_REQUIRE(firstClient.setNonBlocking() == 0);
+    const Socket otherClient{::socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP)};
+    BOOST_TEST_REQUIRE(static_cast<bool>(otherClient));
+    BOOST_TEST_REQUIRE(otherClient.setNonBlocking() == 0);
+
+    BOOST_TEST_REQUIRE(sendDatagram(firstClient, mAddress, "first"));
+    BOOST_TEST_REQUIRE(sendDatagram(otherClient, mAddress, "other peer"));
+    BOOST_TEST_REQUIRE(sendDatagram(firstClient, mAddress, "still first"));
+    BOOST_TEST(mChannel.poll() == ComResult::Async);
+    BOOST_TEST(mObserver.mReceived == "first");
+    BOOST_TEST(mChannel.poll() == ComResult::UnexpectedPeer);
+    BOOST_TEST(mObserver.mReceived == "first");
+    BOOST_TEST(mChannel.poll() == ComResult::Async);
+    BOOST_TEST(mObserver.mReceived == "still first");
+    BOOST_TEST(mChannel.poll() == ComResult::WouldBlock);
+
+    std::string response{"reply"};
+    BOOST_TEST(mChannel.send(ComBuffer(response)) == ComResult::Ok);
+    BOOST_TEST_REQUIRE(receiveDatagram(firstClient, response));
+    BOOST_TEST(!waitForSocketEvent(otherClient, SocketReadEvent, Clock::now() + std::chrono::milliseconds(50)));
     BOOST_TEST(mChannel.close() == ComResult::Ok);
   }
 

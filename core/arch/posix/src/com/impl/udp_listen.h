@@ -15,6 +15,8 @@
 
 #include "socket.h"
 
+#include <sys/socket.h>
+
 namespace forte::com::impl {
 
   class UDPListenChannel : public SocketChannel {
@@ -30,6 +32,7 @@ namespace forte::com::impl {
       ComResultValue<std::size_t> recv() override;
 
       bool mConnected = false;
+      sockaddr_storage mPeerAddress{};
   };
 
 } // namespace forte::com::impl

@@ -44,14 +44,16 @@ namespace forte::com::impl {
   ComResult UDPListenChannel::close() {
     const ComResult result = SocketChannel::close();
     mConnected = false;
+    mPeerAddress = {};
     return result;
   }
 
   ComResultValue<std::size_t> UDPListenChannel::recv() {
     sockaddr_storage remoteAddr{};
     socklen_t remoteAddrLen = sizeof(remoteAddr);
+    const bool bufferFull = getBuffer().size() >= getMaxReceiveSize();
     ssize_t bytesReceived;
-    if (getBuffer().size() >= getMaxReceiveSize()) {
+    if (bufferFull) {
       char byte;
       bytesReceived = recvfrom(getSocket().get(), &byte, sizeof(byte), MSG_PEEK,
                                reinterpret_cast<sockaddr *>(&remoteAddr), &remoteAddrLen);
@@ -68,8 +70,17 @@ namespace forte::com::impl {
         return {.mResult = net::mapSocketError(errno, ComResult::RecvFailed)};
       }
       mConnected = true;
+      mPeerAddress = remoteAddr;
+    } else if (!net::sameAddress(remoteAddr, mPeerAddress)) {
+      if (bufferFull) { // consume peeked datagram from unexpected peer
+        char byte;
+        if (recvfrom(getSocket().get(), &byte, sizeof(byte), 0, nullptr, nullptr) < 0) {
+          return {.mResult = net::mapSocketError(errno, ComResult::RecvFailed)};
+        }
+      }
+      return {.mResult = ComResult::UnexpectedPeer};
     }
-    if (getBuffer().size() >= getMaxReceiveSize()) {
+    if (bufferFull) {
       return {.mResult = ComResult::WouldBlock};
     }
     return {.mValue = static_cast<std::size_t>(bytesReceived)};

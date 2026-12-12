@@ -80,6 +80,7 @@ namespace forte::com {
       case ComResult::NameNotResolved: return "NAME_NOT_RESOLVED";
       case ComResult::NameResolutionTemporaryFailure: return "NAME_RESOLUTION_TEMPORARY_FAILURE";
       case ComResult::InProgress: return "IN_PROGRESS";
+      case ComResult::UnexpectedPeer: return "UNEXPECTED_PEER";
       default: return "UNKNOWN";
     }
   }

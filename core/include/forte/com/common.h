@@ -207,6 +207,12 @@ namespace forte::com {
      * The operation could not be completed immediately, it is in progress asynchronously and should be retried later.
      */
     InProgress = 30,
+    /**
+     * \brief Unexpected peer
+     *
+     * A datagram from an unexpected peer was received and not delivered; a datagram may have been lost.
+     */
+    UnexpectedPeer = 31,
   };
 
   /**

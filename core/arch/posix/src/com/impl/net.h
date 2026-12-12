@@ -26,6 +26,8 @@ namespace forte::com::impl::net {
   ComResult mapSocketError(int paError, ComResult paFallback) noexcept;
   ComResult mapResolverError(int paResolverError, int paSystemError, ComResult paFallback) noexcept;
 
+  bool sameAddress(const sockaddr_storage &paFirst, const sockaddr_storage &paSecond) noexcept;
+
   ComResultValue<addrinfo *> resolve(std::string_view paConfigString, const addrinfo &paHints);
 
   ComResultValue<Socket> open(const addrinfo *paAddresses, bool paPassive);
@@ -41,6 +43,9 @@ namespace forte::com::impl::net {
 
   ComResult probeStreamReceive(const Socket &paSocket) noexcept;
 
-  ComResultValue<std::size_t>
-  drainLatest(const Socket &paSocket, void *paBuffer, std::size_t paMaxReceiveSize, std::size_t paMaxDatagrams);
+  ComResultValue<std::size_t> drainLatest(const Socket &paSocket,
+                                          void *paBuffer,
+                                          std::size_t paMaxReceiveSize,
+                                          std::size_t paMaxDatagrams,
+                                          const sockaddr_storage &paPeerAddress = {});
 } // namespace forte::com::impl::net
