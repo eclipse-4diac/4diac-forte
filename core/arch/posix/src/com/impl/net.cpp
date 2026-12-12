@@ -16,8 +16,10 @@
 #include "../../../../common/src/com/impl/parallel_state.h"
 
 #include <cerrno>
+#include <cstring>
 #include <string>
 #include <sys/socket.h>
+#include <netinet/in.h>
 #include <netdb.h>
 #include <unistd.h>
 #include <utility>
@@ -49,6 +51,26 @@ namespace forte::com::impl::net {
       return {.mValue = std::move(sock)};
     }
   } // namespace
+
+  bool sameAddress(const sockaddr_storage &paFirst, const sockaddr_storage &paSecond) noexcept {
+    if (paFirst.ss_family != paSecond.ss_family) {
+      return false;
+    }
+    switch (paFirst.ss_family) {
+      case AF_INET: {
+        const auto &first = reinterpret_cast<const sockaddr_in &>(paFirst);
+        const auto &second = reinterpret_cast<const sockaddr_in &>(paSecond);
+        return first.sin_port == second.sin_port && first.sin_addr.s_addr == second.sin_addr.s_addr;
+      }
+      case AF_INET6: {
+        const auto &first = reinterpret_cast<const sockaddr_in6 &>(paFirst);
+        const auto &second = reinterpret_cast<const sockaddr_in6 &>(paSecond);
+        return first.sin6_port == second.sin6_port && first.sin6_scope_id == second.sin6_scope_id &&
+               std::memcmp(&first.sin6_addr, &second.sin6_addr, sizeof(first.sin6_addr)) == 0;
+      }
+      default: return false;
+    }
+  }
 
   ComResult mapSocketError(const int paError, const ComResult paFallback) noexcept {
     if (paError == 0)
@@ -292,25 +314,36 @@ namespace forte::com::impl::net {
   ComResultValue<std::size_t> drainLatest(const Socket &paSocket,
                                           void *const paBuffer,
                                           const std::size_t paMaxReceiveSize,
-                                          const std::size_t paMaxDatagrams) {
+                                          const std::size_t paMaxDatagrams,
+                                          const sockaddr_storage &paPeerAddress) {
     if (paMaxReceiveSize == 0 || paMaxDatagrams == 0) {
       return {.mResult = ComResult::WouldBlock};
     }
 
+    bool unexpectedPeer = false;
     std::size_t datagramsReceived = 0;
     std::size_t latestBytesReceived = 0;
     while (datagramsReceived < paMaxDatagrams) {
-      const ssize_t bytesReceived = ::recv(paSocket.get(), paBuffer, paMaxReceiveSize, 0);
+      sockaddr_storage remoteAddr{};
+      socklen_t remoteAddrLen = sizeof(remoteAddr);
+      const ssize_t bytesReceived = ::recvfrom(paSocket.get(), paBuffer, paMaxReceiveSize, 0,
+                                               reinterpret_cast<sockaddr *>(&remoteAddr), &remoteAddrLen);
       if (bytesReceived < 0) {
         const ComResult result = mapSocketError(errno, ComResult::RecvFailed);
+        if (result == ComResult::WouldBlock && unexpectedPeer) {
+          return {.mResult = ComResult::UnexpectedPeer};
+        }
         if (result == ComResult::WouldBlock && datagramsReceived) {
           return {.mValue = latestBytesReceived};
         }
         return {.mResult = result};
       }
-
       datagramsReceived++;
       latestBytesReceived = static_cast<std::size_t>(bytesReceived);
+      unexpectedPeer = paPeerAddress.ss_family && !sameAddress(remoteAddr, paPeerAddress);
+    }
+    if (unexpectedPeer) {
+      return {.mResult = ComResult::UnexpectedPeer};
     }
     return {.mValue = latestBytesReceived};
   }
