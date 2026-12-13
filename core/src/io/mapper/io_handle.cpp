@@ -48,7 +48,7 @@ namespace forte::io {
     }
 
     for (IOObserver *observer : mMapping->mObservers) {
-      if (observer->onChange()) {
+      if (observer->getDirection() == IOMapper::In && observer->onChange()) {
         mController.fireIndicationEvent(*observer);
       }
     }
