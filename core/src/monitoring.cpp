@@ -25,13 +25,14 @@
 #include "forte/ecet.h"
 #include "forte/util/string_utils.h"
 #include <string>
+#include <string_view>
 
-using namespace std::string_literals;
+using namespace std::string_view_literals;
 
 namespace forte {
   namespace internal {
-    const std::string cgClosingXMLTag = "\">"s;
-    const char cgNameDelimiter = '.';
+    constexpr std::string_view cgClosingXMLTag = "\">"sv;
+    constexpr char cgNameDelimiter = '.';
 
     namespace {
       constexpr auto watchEntryComparator = [](const CWatchEntry &paItem, std::span<const StringId> paPortId) {
@@ -95,14 +96,14 @@ namespace forte {
       }
 
       void appendPortTag(std::string &paResponse, const TNameIdentifier &paPortId) {
-        paResponse += "<Port name=\""s;
+        paResponse += "<Port name=\""sv;
         util::join(paPortId.cbegin(), paPortId.cend(), {}, cgNameDelimiter, paResponse);
         paResponse += cgClosingXMLTag;
       }
 
       void appendDataWatch(std::string &paResponse, CDataWatchEntry &paDataWatchEntry) {
         appendPortTag(paResponse, paDataWatchEntry.getPortId());
-        paResponse += "<Data value=\""s;
+        paResponse += "<Data value=\""sv;
 
         auto start = paResponse.size();
         paDataWatchEntry.mDataBuffer->toString(paResponse);
@@ -119,17 +120,17 @@ namespace forte {
             default: break;
           }
         }
-        paResponse += "\" forced=\""s;
-        paResponse += (paDataWatchEntry.mForced) ? "true"s : "false"s;
-        paResponse += "\"/></Port>"s;
+        paResponse += "\" forced=\""sv;
+        paResponse += (paDataWatchEntry.mForced) ? "true"sv : "false"sv;
+        paResponse += "\"/></Port>"sv;
       }
 
       void appendEventWatch(std::string &paResponse, CEventWatchEntry &paEventWatchEntry) {
         appendPortTag(paResponse, paEventWatchEntry.getPortId());
 
-        paResponse += "<Data value=\""s;
+        paResponse += "<Data value=\""sv;
         paResponse.append(std::to_string(paEventWatchEntry.mEventDataBuf));
-        paResponse += "\"/>\n</Port>"s;
+        paResponse += "\"/>\n</Port>"sv;
       }
     } // namespace
 
@@ -328,14 +329,14 @@ namespace forte {
 
   void CMonitoringHandler::readResourceWatches(std::string &paResponse) {
     if (!mFBMonitoringList.empty()) {
-      paResponse += "<Resource name=\""s;
-      paResponse += mResource.getInstanceName();
+      paResponse += "<Resource name=\""sv;
+      paResponse += mResource.getInstanceNameId();
       paResponse += internal::cgClosingXMLTag;
 
       updateMonitoringData();
 
       for (auto &monitoringEntry : mFBMonitoringList) {
-        paResponse += "<FB name=\""s;
+        paResponse += "<FB name=\""sv;
         paResponse += monitoringEntry.getFullFBName();
         paResponse += internal::cgClosingXMLTag;
 
@@ -349,9 +350,9 @@ namespace forte {
           internal::appendEventWatch(paResponse, eventWatch);
         }
 
-        paResponse += "</FB>"s;
+        paResponse += "</FB>"sv;
       }
-      paResponse += "</Resource>"s;
+      paResponse += "</Resource>"sv;
     }
   }
 
