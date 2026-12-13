@@ -14,6 +14,9 @@
 
 #pragma once
 
+#include <atomic>
+#include <cstdint>
+
 #include "forte/datatypes/forte_any.h"
 #include "forte/io/mapper/io_mapper.h"
 
@@ -57,6 +60,25 @@ namespace forte::io {
       virtual void set(const CIEC_ANY &) = 0;
       virtual void get(CIEC_ANY &) = 0;
 
+      // Process interface inputs on an output handle read the last commanded value.
+      template<typename T>
+      void read(T &paValue) {
+        if (isOutput()) {
+          paValue = T(static_cast<typename T::TValueType>(mOutputValue.load()));
+        } else {
+          get(paValue);
+        }
+      }
+
+      template<typename T>
+      void write(const T &paValue) {
+        set(paValue);
+        const auto value = static_cast<typename T::TValueType>(paValue);
+        if (mOutputValue.exchange(value) != value) {
+          onChange();
+        }
+      }
+
       void onChange();
 
     protected:
@@ -69,6 +91,7 @@ namespace forte::io {
     private:
       void bind(IOMappingData *paMapping);
 
+      std::atomic<std::uint64_t> mOutputValue{0};
       const IOMappingData *mMapping = nullptr;
   };
 

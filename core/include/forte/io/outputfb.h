@@ -123,7 +123,7 @@ namespace forte::io {
           return false_BOOL;
         }
 
-        curHandle->set(var_OUT);
+        curHandle->write(var_OUT);
 
         return true_BOOL;
       }
