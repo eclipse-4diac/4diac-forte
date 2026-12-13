@@ -33,7 +33,7 @@ namespace forte::arch {
   void CFreeRTOSThread::deleteFreeRTOSTask() {
     if (mFreeRTOSThreadHandle != nullptr) {
       /* On SMP (dual-core ESP32) there is a narrow window between runThread() signalling
-       * mJoinSem and threadFunction() actually reaching vTaskDelay(). Calling vTaskDelete
+       * the run's completion semaphore and threadFunction() actually reaching vTaskDelay(). Calling vTaskDelete
        * on a Running task across cores hangs on ESP-IDF SMP, so we wait. */
       while (eTaskGetState(mFreeRTOSThreadHandle) == eRunning) {
         vTaskDelay(1);
@@ -54,7 +54,7 @@ namespace forte::arch {
   void CFreeRTOSThread::threadFunction(void *paData) {
     auto paThreadInst = static_cast<CFreeRTOSThread *>(paData);
     CThreadBase::runThread(paThreadInst);
-    /* join() is notified via mJoinSem.inc() inside runThread(), before we reach here.
+    /* join() is notified via the run's completion semaphore inside runThread(), before we reach here.
      * Park the task so the TCB and stack remain valid until ~CFreeRTOSThread()
      * calls vTaskDelete() after join() has returned. */
     vTaskDelay(portMAX_DELAY);

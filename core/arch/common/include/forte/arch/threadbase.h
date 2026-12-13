@@ -9,6 +9,7 @@
  * Contributors:
  *  Alois Zoitl - initial API and implementation and/or initial documentation
  *  Martin Melik-Merkumians - updates due to changes in CPThreadSemaphore
+ *  Franz Höpfinger - synchronize the thread handle, fix join after a restart
  *******************************************************************************/
 
 #pragma once
@@ -18,6 +19,8 @@
 #include "forte/datatypes/forte_time.h"
 #include "forte/arch/forte_sem.h"
 #include "forte/arch/forte_sync.h"
+
+#include <memory>
 
 namespace forte::arch {
 
@@ -86,6 +89,7 @@ namespace forte::arch {
       }
 
       TThreadHandleType getThreadHandle() {
+        util::CCriticalRegion criticalRegion(mThreadHandleMutex);
         return mThreadHandle;
       }
 
@@ -153,11 +157,14 @@ namespace forte::arch {
         (void) paNewValue; // inhibit compiler warning
       }
 
-      //! Semaphore for implementing a generic join functionality. For a stable functionality this mutex must be locked
-      //! during thread creation.
-      CSemaphore mJoinSem;
+      //! Completion of the current run, posted when the run ends. Each run gets its own, so a joiner of an earlier run
+      //! can neither end a join of a later run nor be ended by it. Guarded by mThreadHandleMutex.
+      std::shared_ptr<CSemaphore> mRunDone;
 
       TThreadHandle mThreadHandle;
+
+      //! Protects mThreadHandle, which the thread itself clears when it ends
+      CSyncObject mThreadHandleMutex;
 
       /*! \brief Size of the stack used by this thread.
        */
@@ -205,18 +212,19 @@ namespace forte::arch {
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::start() {
     util::CCriticalRegion criticalRegion(mThreadMutex);
+    util::CCriticalRegion handleRegion(mThreadHandleMutex);
     if (nullHandle == mThreadHandle) {
+      mRunDone = std::make_shared<CSemaphore>();
       mThreadHandle = createThread(mStackSize);
       if (nullHandle == mThreadHandle) {
         DEVLOG_ERROR("Error could not create the thread!\n");
-        mJoinSem.inc();
       }
     }
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::stop() {
-    if (nullHandle != mThreadHandle) {
+    if (nullHandle != getThreadHandle()) {
       setAlive(false);
     }
   }
@@ -224,7 +232,7 @@ namespace forte::arch {
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::end() {
     util::CCriticalRegion criticalRegion(mThreadMutex);
-    if (nullHandle != mThreadHandle) {
+    if (nullHandle != getThreadHandle()) {
       stop();
       join();
     }
@@ -232,22 +240,41 @@ namespace forte::arch {
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::join() {
-    if (nullHandle != mThreadHandle) {
-      mJoinSem.waitIndefinitely();
-      mJoinSem.inc(); // allow many joins
+    std::shared_ptr<CSemaphore> runDone;
+    {
+      util::CCriticalRegion handleRegion(mThreadHandleMutex);
+      if (nullHandle == mThreadHandle) {
+        return;
+      }
+      runDone = mRunDone;
     }
+    runDone->waitIndefinitely();
+    runDone->inc(); // allow many joins
+    // the thread posts its completion with mThreadHandleMutex held, it is done with this object once it released it
+    util::CCriticalRegion handleRegion(mThreadHandleMutex);
   }
 
   template<typename TThreadHandle, TThreadHandle nullHandle, typename ThreadDeletePolicy>
   void CThreadBase<TThreadHandle, nullHandle, ThreadDeletePolicy>::runThread(CThreadBase *paThread) {
     // if pointer is ok
     if (nullptr != paThread) {
-      TThreadHandle threadHandle = paThread->mThreadHandle;
+      TThreadHandle threadHandle;
+      std::shared_ptr<CSemaphore> runDone;
+      {
+        // waits until start() has stored the handle
+        util::CCriticalRegion handleRegion(paThread->mThreadHandleMutex);
+        threadHandle = paThread->mThreadHandle;
+        runDone = paThread->mRunDone;
+      }
       paThread->setAlive(true);
       paThread->run();
       paThread->setAlive(false);
-      paThread->mThreadHandle = nullHandle;
-      paThread->mJoinSem.inc();
+      {
+        // one step for start() and join(): a new run can only be started once the completion of this one is posted
+        util::CCriticalRegion handleRegion(paThread->mThreadHandleMutex);
+        paThread->mThreadHandle = nullHandle;
+        runDone->inc();
+      }
       ThreadDeletePolicy::deleteThread(threadHandle);
     } else {
       DEVLOG_ERROR("pThread pointer is 0!");
