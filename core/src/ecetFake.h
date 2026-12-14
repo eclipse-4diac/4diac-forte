@@ -47,7 +47,9 @@ namespace forte {
       typedef std::function<void(TEventEntry)> HandleEvent;
 
       explicit CFakeEventExecutionThread(StringId paName);
-      ~CFakeEventExecutionThread() override = default;
+      ~CFakeEventExecutionThread() override {
+        end(); // run() is overridden here and uses this class's members, so the base destructor would end too late
+      }
 
       /**
        * @brief Let the ecet run freely and not controlled from outside anymore
