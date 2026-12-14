@@ -89,6 +89,16 @@ namespace forte {
       EDataTypeID getDataTypeID() const override {
         return e_UDINT;
       }
+
+      /*! \brief Converts data type value to ASN.1 based on ISO/IEC 8825
+       *
+       *   This command implements a conversion function from C++ data type
+       *   to ASN.1 format according to IEC 61499 Compliance Profile for
+       *   Feasibility Demonstrations based on ISO/IEC 8825.
+       *   Pure virtual function implementation.
+       *   \param paTargetBuf buffer for storing the ASN.1 encoded sequence
+       */
+      void toASN1Binary(std::vector<uint8_t> &paTargetBuf) const override;
   };
 
   inline CIEC_UDINT operator""_UDINT(unsigned long long int paValue) {

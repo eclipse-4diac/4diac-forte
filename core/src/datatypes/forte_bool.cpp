@@ -20,6 +20,11 @@ using namespace forte::literals;
 using namespace std::literals::string_literals;
 
 namespace forte {
+  namespace {
+    constexpr uint8_t true_asn1Tag = 0x41;
+    constexpr uint8_t false_asn1Tag = 0x40;
+  } // namespace
+
   DEFINE_FIRMWARE_DATATYPE(BOOL, "BOOL"_STRID)
 
   int CIEC_BOOL::fromString(const char *paValue) {
@@ -59,6 +64,10 @@ namespace forte {
 
   void CIEC_BOOL::toString(std::string &paTargetBuf) const {
     paTargetBuf += getTBOOL8() ? "TRUE"s : "FALSE"s;
+  }
+
+  void CIEC_BOOL::toASN1Binary(std::vector<uint8_t> &paTargetBuf) const {
+    paTargetBuf.push_back(getTBOOL8() ? true_asn1Tag : false_asn1Tag);
   }
 
   const StringId CDataTypeTrait<CIEC_BOOL>::scmDataTypeName = "BOOL"_STRID;

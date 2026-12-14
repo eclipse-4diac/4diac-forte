@@ -221,6 +221,18 @@ namespace forte {
        */
       virtual void toString(std::string &paTargetBuf) const = 0;
 
+      /*! \brief Converts data type value to ASN.1 based on ISO/IEC 8825
+       *
+       *   This command implements a conversion function from C++ data type
+       *   to ASN.1 format according to IEC 61499 Compliance Profile for
+       *   Feasibility Demonstrations based on ISO/IEC 8825.
+       *   Pure virtual function implementation.
+       *   \param paTargetBuf buffer for storing the ASN.1 encoded sequence
+       */
+      // TODO: Change to fully virtual when all datatypes are overridden
+      virtual void toASN1Binary(std::vector<uint8_t> &paTargetBuf) const {
+      }
+
       /*! \brief Compare for equality
        *
        * \param paOther The other value
@@ -481,6 +493,20 @@ namespace forte {
       }
 
       static StringId parseTypeName(const char *paValue, const char *paHashPos);
+
+      /*! \ingroup COREDTS\brief ASN.1 tag classes */
+      enum EASN1TagClass {
+        e_UNIVERSAL = 0x00,
+        e_APPLICATION = 0x40,
+        e_CONTEXT = 0x80,
+        e_PRIVATE = 0xC0,
+      };
+
+      /*! \ingroup COREDTS\brief ASN.1 encoding types */
+      enum EASN1EncodingType {
+        e_PRIMITIVE = 0x00,
+        e_CONSTRUCTED = 0x20,
+      };
 
     public:
       CIEC_ANY(const CIEC_ANY &) = delete;
