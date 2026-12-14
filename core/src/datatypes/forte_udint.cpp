@@ -24,4 +24,10 @@ namespace forte {
   template CIEC_UDINT &CIEC_UDINT::operator= <>(const CIEC_UINT &paValue);
 
   const StringId CDataTypeTrait<CIEC_UDINT>::scmDataTypeName = "UDINT"_STRID;
+
+  void CIEC_UDINT::toASN1Binary(std::vector<uint8_t> &paTargetBuf) const {
+    paTargetBuf.push_back(csmASN1DataTags[getDataTypeID()]);
+    std::span<const uint8_t> data{getConstDataPtr(), 4};
+    paTargetBuf.insert(paTargetBuf.end(), data.begin(), data.end());
+  }
 } // namespace forte
