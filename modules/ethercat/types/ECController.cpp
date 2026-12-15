@@ -159,9 +159,19 @@ namespace forte::eclipse4diac::io::ethercat {
     getDeviceController()->setConfig(&config);
   }
 
+  void FORTE_ECController::markBusStartupComplete() {
+    if (auto *bus = static_cast<ECBusHandler *>(getDeviceController()); bus != nullptr) {
+      bus->setStartupComplete();
+    }
+  }
+
   void FORTE_ECController::onStartup(CEventChainExecutionThread *const paECET) {
     var_BusAdapterOut->var_Index = 0_UINT;
     IOConfigFBMultiMaster::onStartup(paECET);
+    if ((nullptr == BusAdapterOut().getPeer()) && (var_QO == true)) {
+      // Without devices, the base class has sent INITO already.
+      markBusStartupComplete();
+    }
   }
 
   EMGMResponse FORTE_ECController::changeExecutionState(EMGMCommandType paCommand) {
@@ -179,12 +189,18 @@ namespace forte::eclipse4diac::io::ethercat {
       // Align with legacy EtherCAT behavior: REQ toggles cyclic bus execution.
       readInputData(paEIID);
       auto *bus = static_cast<ECBusHandler *>(getDeviceController());
-      if (bus != nullptr) {
-        bus->enableECCycle(var_Enable);
+      if ((bus != nullptr) && bus->enableECCycle(var_Enable)) {
+        var_QO = true_BOOL;
+      } else {
+        var_QO = false_BOOL;
       }
       sendOutputEvent(scmEventCNF, paECET);
     }
     IOConfigFBMultiMaster::executeEvent(paEIID, paECET);
+    if ((BusAdapterOut().INITO() == paEIID) && (BusAdapterOut().var_QI == true) && (var_QO == true)) {
+      // The devices have answered and the base class has sent INITO.
+      markBusStartupComplete();
+    }
   }
 
 }
