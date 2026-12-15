@@ -25,7 +25,10 @@ services:
     build:
       context: ..
       dockerfile: docker/Dockerfile.linux
-    container_name: forte-macvlan
+    restart: unless-stopped
+    read_only: true
+    volumes:
+      - forte_data:/var/lib/forte
     tmpfs:
       - /tmp
     security_opt:
@@ -38,6 +41,9 @@ services:
     networks:
       forte_macvlan:
         ipv4_address: "${FORTE_IPV4_ADDRESS:?set FORTE_IPV4_ADDRESS to a free IP in FORTE_MACVLAN_SUBNET}"
+
+volumes:
+  forte_data:
 
 networks:
   forte_macvlan:
