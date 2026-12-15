@@ -16,11 +16,15 @@
 #include "forte/io/configFB/io_master_multi.h"
 #include "forte/datatypes/forte_bool.h"
 #include "forte/datatypes/forte_uint.h"
+#include "forte/datatypes/forte_string.h"
 #include "forte/datatypes/forte_wstring.h"
 #include "forte/datatypes/forte_time.h"
 #include "ECBusAdapter.h"
+#include "../handler/bus_state.h"
 
 namespace forte::eclipse4diac::io::ethercat {
+
+  class ECBusHandler;
 
   class FORTE_ECController final : public forte::io::IOConfigFBMultiMaster {
       DECLARE_FIRMWARE_FB(FORTE_ECController)
@@ -44,6 +48,16 @@ namespace forte::eclipse4diac::io::ethercat {
 
       void onStartup(CEventChainExecutionThread *const paECET) override;
       void executeEvent(TEventID paEIID, CEventChainExecutionThread *const paECET) override;
+      bool handleNotification(forte::io::IODeviceController::NotificationType paType,
+                              const void *paAttachment,
+                              CEventChainExecutionThread *const paECET) override;
+
+    private:
+      //! Reads the bus status from the controller: its enable flag and the state the bus thread has set.
+      ECBusState::SBusStatus readBusStatus();
+
+      //! Sets the outputs BUSSTATE and BUSSTATUS.
+      void setBusStatusOutputs(const ECBusState::SBusStatus &paBusStatus);
 
     public:
       FORTE_ECController(forte::StringId paInstanceNameId, CFBContainer &paContainer);
@@ -58,6 +72,8 @@ namespace forte::eclipse4diac::io::ethercat {
 
       CIEC_BOOL var_QO;
       CIEC_WSTRING var_STATUS;
+      CIEC_UINT var_BUSSTATE;
+      CIEC_STRING var_BUSSTATUS;
 
       CEventConnection conn_INITO;
       CEventConnection conn_IND;
@@ -70,6 +86,8 @@ namespace forte::eclipse4diac::io::ethercat {
 
       COutDataConnection<CIEC_BOOL> conn_QO;
       COutDataConnection<CIEC_WSTRING> conn_STATUS;
+      COutDataConnection<CIEC_UINT> conn_BUSSTATE;
+      COutDataConnection<CIEC_STRING> conn_BUSSTATUS;
 
       CIEC_ANY *getDI(size_t) override;
       CIEC_ANY *getDO(size_t) override;
