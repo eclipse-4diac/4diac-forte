@@ -12,10 +12,21 @@
 #   Israilov Sardor
 #*******************************************************************************
 .git
+.github
+.vscode
+.vs
+.idea
+.cache
 .venv
-.container-tools
+Debug
 bin
 build
 install
-diagrams
-*.pdf
+doc
+CMakeCache.txt
+CMakeFiles
+CMakeUserPresets.json
+cmake_install.cmake
+Makefile
+*.a
+*.sarif

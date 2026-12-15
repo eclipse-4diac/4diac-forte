@@ -11,11 +11,11 @@
 # Contributors:
 #   Israilov Sardor
 #*******************************************************************************
-FROM debian:trixie-slim AS build
+ARG BASE_IMAGE=debian:trixie-slim
+FROM ${BASE_IMAGE} AS build
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates \
         cmake \
         g++ \
         ninja-build \
@@ -37,17 +37,22 @@ RUN cmake -S . -B /build -G Ninja \
         -DFORTE_MODULE_UTILS=ON \
         -DFORTE_TESTS=OFF \
     && cmake --build /build --parallel \
-    && cmake --install /build
+    && cmake --install /build --strip
 
-FROM debian:trixie-slim AS runtime
+FROM ${BASE_IMAGE} AS runtime
+
+LABEL org.opencontainers.image.title="Eclipse 4diac FORTE" \
+      org.opencontainers.image.description="Eclipse 4diac FORTE IEC 61499 runtime environment" \
+      org.opencontainers.image.url="https://eclipse.dev/4diac/" \
+      org.opencontainers.image.licenses="EPL-2.0"
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates \
         libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 forte \
-    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte
+    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte \
+    && install -d -o forte -g forte -m 0750 /var/lib/forte
 
 COPY --from=build /opt/forte/bin/forte /usr/local/bin/forte
 
