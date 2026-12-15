@@ -47,6 +47,7 @@ LABEL org.opencontainers.image.title="Eclipse 4diac FORTE" \
       org.opencontainers.image.licenses="EPL-2.0"
 
 RUN apt-get update \
+    && apt-get upgrade --yes \
     && apt-get install --yes --no-install-recommends \
         libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
