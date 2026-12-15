@@ -16,6 +16,12 @@ name: docker-build
 on:
   release:
     types: [ published ]
+  pull_request:
+    paths:
+      - '.dockerignore'
+      - '.github/workflows/docker-build.yml'
+      - 'docker/Dockerfile.linux'
+  workflow_dispatch:
 
 permissions:
   contents: read
@@ -23,34 +29,71 @@ permissions:
 jobs:
   build:
     name: build (${{ matrix.platform }})
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    permissions:
+      contents: read
+      packages: write
+      security-events: write
     strategy:
       fail-fast: false
       matrix:
-        platform: [ linux/amd64, linux/arm64 ]
+        include:
+          - platform: linux/amd64
+            arch: amd64
+            runner: ubuntu-latest
+          - platform: linux/arm64
+            arch: arm64
+            runner: ubuntu-24.04-arm
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
-      - name: Set up QEMU
-        uses: docker/setup-qemu-action@99012661954931238ded8c8b007157a8430204e1 # v4.4.0
+      - name: Set image metadata
+        id: meta
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == "release" ]]; then
+            version="$RELEASE_TAG"
+          else
+            version="ci-${GITHUB_SHA::12}"
+          fi
+          {
+            echo "image=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "version=$version"
+            echo "source=https://github.com/$GITHUB_REPOSITORY"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
       - name: Build image
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          OCI_SOURCE: ${{ steps.meta.outputs.source }}
         run: |
           docker buildx build \
-            --platform ${{ matrix.platform }} \
+            --platform "$PLATFORM" \
             --file docker/Dockerfile.linux \
-            --tag 4diac-forte:test \
+            --label "org.opencontainers.image.source=$OCI_SOURCE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --tag "$IMAGE:$VERSION-$ARCH" \
             --load \
             .
 
       - name: Smoke test image
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
         run: |
           set +e
-          output=$(docker run --rm --platform ${{ matrix.platform }} 4diac-forte:test --help 2>&1)
+          output=$(docker run --rm --platform "$PLATFORM" "$IMAGE:$VERSION-$ARCH" --help 2>&1)
           status=$?
           set -e
           echo "$output"
@@ -60,15 +103,115 @@ jobs:
           fi
           grep -Fq 'Usage: forte [options]' <<< "$output"
 
-      - name: Save image artifact
-        run: |
-          slug=$(echo "${{ matrix.platform }}" | tr '/' '-')
-          echo "ARTIFACT_NAME=4diac-forte-${slug}" >> "$GITHUB_ENV"
-          docker save --output "4diac-forte-${slug}.tar" 4diac-forte:test
-
-      - name: Upload image artifact
-        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      - name: Scan image
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
         with:
-          name: ${{ env.ARTIFACT_NAME }}
-          path: ${{ env.ARTIFACT_NAME }}.tar
-          retention-days: 7
+          image-ref: ${{ steps.meta.outputs.image }}:${{ steps.meta.outputs.version }}-${{ matrix.arch }}
+          format: sarif
+          output: trivy-${{ matrix.arch }}.sarif
+          severity: CRITICAL,HIGH
+          limit-severities-for-sarif: true
+          ignore-unfixed: true
+          exit-code: '1'
+
+      - name: Upload scan results
+        if: ${{ !cancelled() && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) && hashFiles(format('trivy-{0}.sarif', matrix.arch)) != '' }}
+        uses: github/codeql-action/upload-sarif@9b3254085494b55a0f7c4c2b3d2d52cc712ce370 # v4.39.1
+        with:
+          sarif_file: trivy-${{ matrix.arch }}.sarif
+          category: trivy-${{ matrix.arch }}
+
+      - name: Log in to GitHub Container Registry
+        if: ${{ github.event_name == 'release' }}
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Exports the BuildKit-cached image by digest so no per-arch tag is exposed
+      # and a single-arch failure cannot leave a half-published release tag.
+      - name: Push image by digest
+        if: ${{ github.event_name == 'release' }}
+        env:
+          PLATFORM: ${{ matrix.platform }}
+          ARCH: ${{ matrix.arch }}
+          IMAGE: ${{ steps.meta.outputs.image }}
+          VERSION: ${{ steps.meta.outputs.version }}
+          OCI_SOURCE: ${{ steps.meta.outputs.source }}
+        run: |
+          docker buildx build \
+            --platform "$PLATFORM" \
+            --file docker/Dockerfile.linux \
+            --label "org.opencontainers.image.source=$OCI_SOURCE" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            --label "org.opencontainers.image.version=$VERSION" \
+            --output "type=image,name=$IMAGE,push-by-digest=true,name-canonical=true,push=true" \
+            --metadata-file /tmp/metadata.json \
+            .
+          digest=$(jq -r '."containerimage.digest"' /tmp/metadata.json)
+          if [[ "$digest" != sha256:* ]]; then
+            echo "ERROR: failed to read pushed image digest from metadata" >&2
+            cat /tmp/metadata.json >&2
+            exit 1
+          fi
+          printf '%s\n' "$digest" > "digest-$ARCH"
+
+      - name: Upload image digest
+        if: ${{ github.event_name == 'release' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ matrix.arch }}
+          path: digest-${{ matrix.arch }}
+          retention-days: 1
+
+  manifest:
+    needs: build
+    if: ${{ github.event_name == 'release' }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - name: Set image metadata
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+        run: |
+          {
+            echo "IMAGE=ghcr.io/${GITHUB_REPOSITORY,,}"
+            echo "VERSION=$RELEASE_TAG"
+          } >> "$GITHUB_ENV"
+
+      - name: Download image digests
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-*
+          path: /tmp/digests
+          merge-multiple: true
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # "latest" moves only for the newest non-prerelease release, so a patch
+      # release of an older line or a prerelease does not take it.
+      - name: Create multi-platform image
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IS_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          tags=(--tag "$IMAGE:$VERSION")
+          if [[ "$IS_PRERELEASE" != "true" ]]; then
+            latest=$(gh api "repos/$GITHUB_REPOSITORY/releases/latest" --jq .tag_name 2>/dev/null || true)
+            if [[ "$latest" == "$VERSION" ]]; then
+              tags+=(--tag "$IMAGE:latest")
+            fi
+          fi
+          amd64_digest=$(< /tmp/digests/digest-amd64)
+          arm64_digest=$(< /tmp/digests/digest-arm64)
+          docker buildx imagetools create "${tags[@]}" \
+            "$IMAGE@$amd64_digest" \
+            "$IMAGE@$arm64_digest"
