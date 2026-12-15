@@ -27,11 +27,15 @@
 # FORTE_COM_OPC_UA_Events / FORTE_COM_OPC_UA_AC (alarms & conditions) are intentionally left OFF:
 # they need open62541 built with UA_NAMESPACE_ZERO=FULL and UA_ENABLE_SUBSCRIPTIONS_ALARMS_CONDITIONS
 # (see CI), which is a much larger/slower build and is not needed to publish plain variables.
-FROM debian:trixie-slim AS open62541-build
+#
+# Runtime device access: because the container runs as unprivileged USER forte (UID/GID 10001),
+# pass the host group of /dev/piControl0 when starting the container, e.g.:
+#   docker run --device /dev/piControl0 --group-add "$(stat -c '%g' /dev/piControl0)" ...
+ARG BASE_IMAGE=debian:trixie-slim
+FROM ${BASE_IMAGE} AS open62541-build
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates \
         cmake \
         gcc \
         libc6-dev \
@@ -39,20 +43,18 @@ RUN apt-get update \
         python3 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY --from=open62541 . /open62541-src
-
-RUN cmake -S /open62541-src -B /open62541-build -G Ninja \
+RUN --mount=type=bind,from=open62541,source=.,target=/open62541-src \
+    cmake -S /open62541-src -B /open62541-build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/open62541 \
         -DUA_ENABLE_SUBSCRIPTIONS=ON \
     && cmake --build /open62541-build --parallel \
     && cmake --install /open62541-build
 
-FROM debian:trixie-slim AS build
+FROM ${BASE_IMAGE} AS build
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates \
         cmake \
         g++ \
         ninja-build \
@@ -67,7 +69,7 @@ COPY . .
 # small source change only recompiles the changed files (an arm64 build under QEMU otherwise takes
 # about an hour). The install step runs in the same RUN, as the mount is not part of the image.
 ARG TARGETARCH
-RUN --mount=type=cache,id=forte-revpi-opcua-build-${TARGETARCH},target=/build \
+RUN --mount=type=cache,id=forte-revpi-opcua-build-${TARGETARCH},target=/build,sharing=locked \
     cmake -S . -B /build -G Ninja \
         -DCMAKE_BUILD_TYPE=Release \
         -DCMAKE_INSTALL_PREFIX=/opt/forte \
@@ -85,17 +87,22 @@ RUN --mount=type=cache,id=forte-revpi-opcua-build-${TARGETARCH},target=/build \
         -DFORTE_MODULE_REVOLUTIONPI=ON \
         -DFORTE_TESTS=OFF \
     && cmake --build /build --parallel \
-    && cmake --install /build
+    && cmake --install /build --strip
 
-FROM debian:trixie-slim AS runtime
+FROM ${BASE_IMAGE} AS runtime
+
+LABEL org.opencontainers.image.title="Eclipse 4diac FORTE (Revolution Pi + OPC UA)" \
+      org.opencontainers.image.description="Eclipse 4diac FORTE IEC 61499 runtime with Revolution Pi IO and OPC UA" \
+      org.opencontainers.image.url="https://eclipse.dev/4diac/" \
+      org.opencontainers.image.licenses="EPL-2.0"
 
 RUN apt-get update \
     && apt-get install --yes --no-install-recommends \
-        ca-certificates \
         libstdc++6 \
     && rm -rf /var/lib/apt/lists/* \
     && groupadd --gid 10001 forte \
-    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte
+    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte \
+    && install -d -o forte -g forte -m 0750 /var/lib/forte
 
 # open62541 is built static (BUILD_SHARED_LIBS=OFF, open62541's own default) and linked into the
 # forte binary at build time, so no open62541 runtime library needs copying here.

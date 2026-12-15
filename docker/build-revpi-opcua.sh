@@ -31,9 +31,33 @@
 # - Cross-building arm64 from an amd64 host needs QEMU binfmt handlers and a docker-container
 #   buildx builder (docker/setup-qemu-action + docker/setup-buildx-action in CI, or `docker buildx
 #   create --use` locally). Building natively on the RevPi needs neither.
-# - Run with /dev/piControl0 passed through (docker run --device /dev/piControl0) and reach port
-#   4840 (OPC UA TCP) in addition to 61499.
+# - Run with /dev/piControl0 passed through and its host group added (because the container runs
+#   as unprivileged UID/GID 10001 while /dev/piControl0 is typically 0660 root:picontrol):
+#     docker run --device /dev/piControl0 --group-add "$(stat -c '%g' /dev/piControl0)" ...
+#   and reach port 4840 (OPC UA TCP) in addition to 61499.
 set -euo pipefail
+
+usage() {
+  echo "Usage: OPEN62541_SOURCE_DIR=/path/to/open62541 [PLATFORM=linux/arm64] [TAG=...] $0 [--push]"
+}
+
+output_flag=(--load)
+for arg in "$@"; do
+  case "$arg" in
+    --push)
+      output_flag=(--push)
+      ;;
+    -h|--help)
+      usage
+      exit 0
+      ;;
+    *)
+      echo "ERROR: Unknown argument: $arg" >&2
+      usage >&2
+      exit 2
+      ;;
+  esac
+done
 
 script_dir="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repo_root="${FORTE_SOURCE_DIR:-$(cd "$script_dir/.." && pwd)}"
@@ -57,26 +81,32 @@ if [[ ! -f "$open62541_dir/CMakeLists.txt" ]]; then
   echo "ERROR: '$open62541_dir' is not an open62541 checkout (no CMakeLists.txt)." >&2
   exit 2
 fi
+if [[ ! -f "$open62541_dir/deps/ua-nodeset/Schema/Opc.Ua.NodeSet2.xml" ]]; then
+  echo "ERROR: open62541 deps/ua-nodeset submodule is not initialized in '$open62541_dir'." >&2
+  echo "Run: git -C \"$open62541_dir\" submodule update --init deps/ua-nodeset" >&2
+  exit 2
+fi
 
 platform="${PLATFORM:-linux/arm64}"
-tag="${TAG:-4diac-forte:revpi-opcua-arm64}"
-push_flag=""
-for arg in "$@"; do
-  case "$arg" in
-    --push) push_flag="--push" ;;
-  esac
-done
-load_flag="--load"
-if [[ -n "$push_flag" ]]; then
-  load_flag=""
+if [[ "$platform" == *,* ]]; then
+  if [[ "${output_flag[0]}" == "--load" ]]; then
+    echo "ERROR: Multi-platform build ('$platform') requires --push (Docker --load only supports a single platform)." >&2
+    exit 2
+  fi
+  default_tag="4diac-forte:revpi-opcua"
+else
+  arch_slug="${platform#*/}"
+  arch_slug="${arch_slug//\//-}"
+  default_tag="4diac-forte:revpi-opcua-${arch_slug}"
 fi
+tag="${TAG:-$default_tag}"
 
 docker buildx build \
   --platform "$platform" \
   --file "$dockerfile" \
   --build-context "open62541=$open62541_dir" \
   --tag "$tag" \
-  $load_flag $push_flag \
+  "${output_flag[@]}" \
   "$repo_root"
 
 echo "Built $tag for $platform"
