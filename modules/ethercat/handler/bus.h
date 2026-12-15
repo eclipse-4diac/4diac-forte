@@ -14,11 +14,13 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <string>
 #include <ecrt.h>
 #include "../device/bus_device_handler.h"
+#include "bus_state.h"
 #include <forte/io/device/io_controller_multi.h>
 
 namespace forte::eclipse4diac::io::ethercat {
@@ -76,6 +78,15 @@ namespace forte::eclipse4diac::io::ethercat {
         return mIsShuttingDown;
       }
 
+      //! True if the ECController has enabled the bus cycle.
+      bool isCycleEnabled() const {
+        return mEnableFlag;
+      }
+
+      const ECBusState &getBusState() const {
+        return mBusState;
+      }
+
       ECDeviceHandler *getParentDevice(ECBusDeviceHandler *paDevice);
 
       EsiCatalog &esiCatalog();
@@ -91,6 +102,14 @@ namespace forte::eclipse4diac::io::ethercat {
 
       void prepareLoop();
       void runLoop() override;
+
+      /*! @brief Notifies the ECController of a pending bus state change if the notification slot is free.
+       *
+       * Changes are notified while the bus cycle is enabled, and when the bus thread ends (setup failure or stop).
+       *
+       * @return false if the slot is still taken by an earlier notification, so the caller can try again
+       */
+      bool tryNotifyBusStateChange();
 
       // Config
       struct  Config mConfig;
@@ -112,11 +131,13 @@ namespace forte::eclipse4diac::io::ethercat {
 
       bool mInitializedFlag;
       bool mLoopPreparedFlag;
-      bool mEnableFlag;
+      std::atomic<bool> mEnableFlag;
       bool mIsShuttingDown;
+
+      ECBusState mBusState;
 
       std::unique_ptr<EsiCatalog> mEsiCatalog;
       std::unique_ptr<EsiIoConfigurator> mEsiIoConfigurator;
   };
 
-}
+} // namespace forte::eclipse4diac::io::ethercat
