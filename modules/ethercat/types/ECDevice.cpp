@@ -58,21 +58,12 @@ namespace forte::eclipse4diac::io::ethercat {
       var_BusAdapterOut("BusAdapterOut"_STRID, *this, 1) {
   }
 
-  FORTE_ECDevice::~FORTE_ECDevice() {
-    const size_t numDIs = getFBInterfaceSpec().getNumDIs();
-    const size_t genOffset = getGenDIOffset();
-    const size_t safeGenDINums = (numDIs > genOffset) ? (numDIs - genOffset) : 0;
-    for (size_t i = 0; i < safeGenDINums && mGenDIs; ++i) {
-      delete mGenDIs[i];
-    }
-  }
-
   void FORTE_ECDevice::readInputData(const TEventID paEIID) {
     if (paEIID == scmEventMAPID) {
       readData(0, var_QI, conn_QI);
       readData(1, var_Config, conn_Config);
       for (TPortId i = 0; i < static_cast<TPortId>(getGenDINums()); ++i) {
-        readData(static_cast<TPortId>(i + getGenDIOffset()), *mGenDIs[i], mGenDIConns[i]);
+        readData(static_cast<TPortId>(i + getGenDIOffset()), mGenDIs[i], mGenDIConns[i]);
       }
     }
   }
@@ -105,7 +96,7 @@ namespace forte::eclipse4diac::io::ethercat {
     switch (paIndex) {
       case 0: return &var_QI;
       case 1: return &var_Config;
-      default: return mGenDIs[paIndex - getGenDIOffset()];
+      default: return &mGenDIs[paIndex - getGenDIOffset()];
     }
   }
 
@@ -150,11 +141,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void FORTE_ECDevice::createGenInputData() {
-    const size_t n = getGenDINums();
-    mGenDIs = std::make_unique<CIEC_ANY *[]>(n);
-    for (size_t i = 0; i < n; ++i) {
-      mGenDIs[i] = new CIEC_STRING();
-    }
+    mGenDIs = std::make_unique<CIEC_STRING[]>(getGenDINums());
   }
 
   bool FORTE_ECDevice::createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) {
@@ -163,7 +150,8 @@ namespace forte::eclipse4diac::io::ethercat {
     const char *sParamB = nullptr;
 
     const size_t firstUnderscore = tempstring.find('_');
-    const size_t secondUnderscore = tempstring.find('_', firstUnderscore == std::string::npos ? 0 : firstUnderscore + 1);
+    const size_t secondUnderscore =
+        tempstring.find('_', firstUnderscore == std::string::npos ? 0 : firstUnderscore + 1);
     if (firstUnderscore != std::string::npos && secondUnderscore != std::string::npos &&
         firstUnderscore + 1 < tempstring.size() && secondUnderscore + 1 < tempstring.size()) {
       tempstring[secondUnderscore] = '\0';
@@ -187,8 +175,8 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void FORTE_ECDevice::configureDIDOs(const char *paDIConfigString,
-                                     const char *paDOConfigString,
-                                     SFBInterfaceSpec &paInterfaceSpec) {
+                                      const char *paDOConfigString,
+                                      SFBInterfaceSpec &paInterfaceSpec) {
     mDiNames.clear();
     mDoNames.clear();
 
@@ -236,8 +224,8 @@ namespace forte::eclipse4diac::io::ethercat {
     return nullptr;
   }
 
-  void FORTE_ECDevice::deInit() { 
-    auto &bus = *static_cast<ECBusHandler *>(&getController()); 
+  void FORTE_ECDevice::deInit() {
+    auto &bus = *static_cast<ECBusHandler *>(&getController());
     ECBusDeviceHandler *device = bus.getDevice(mIndex);
     if (device != nullptr && device->mDelegate == this) {
       device->mDelegate = nullptr;

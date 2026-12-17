@@ -20,7 +20,6 @@
 #include "forte/datatypes/forte_string.h"
 #include "forte/util/string_utils.h"
 
-
 using namespace forte::literals;
 
 namespace forte::eclipse4diac::io::ethercat {
@@ -40,27 +39,18 @@ namespace forte::eclipse4diac::io::ethercat {
 
   FORTE_ECModule::FORTE_ECModule(const forte::StringId paInstanceNameId, CFBContainer &paContainer) :
       CGenFunctionBlock<forte::io::IOConfigFBMultiSlave>(paContainer,
-                                           paInstanceNameId,
-                                           scmSlaveConfigurationIO,
-                                           scmSlaveConfigurationIONum,
-                                           static_cast<int>(ECBusDeviceHandler::DeviceType::ECModule)),
+                                                         paInstanceNameId,
+                                                         scmSlaveConfigurationIO,
+                                                         scmSlaveConfigurationIONum,
+                                                         static_cast<int>(ECBusDeviceHandler::DeviceType::ECModule)),
       conn_MAPO(*this, 0),
       conn_IND(*this, 1),
       conn_QI(nullptr),
       conn_Config(nullptr),
       conn_QO(*this, 0, var_QO),
-      conn_STATUS(*this, 1, var_STATUS),    
+      conn_STATUS(*this, 1, var_STATUS),
       var_ModuleAdapterIn("ModuleAdapterIn"_STRID, *this, 0),
       var_ModuleAdapterOut("ModuleAdapterOut"_STRID, *this, 1) {
-  }
-
-  FORTE_ECModule::~FORTE_ECModule() {
-    const size_t numDIs = getFBInterfaceSpec().getNumDIs();
-    const size_t genOffset = getGenDIOffset();
-    const size_t safeGenDINums = (numDIs > genOffset) ? (numDIs - genOffset) : 0;
-    for (size_t i = 0; i < safeGenDINums && mGenDIs; ++i) {
-      delete mGenDIs[i];
-    }
   }
 
   void FORTE_ECModule::readInputData(const TEventID paEIID) {
@@ -68,7 +58,7 @@ namespace forte::eclipse4diac::io::ethercat {
       readData(0, var_QI, conn_QI);
       readData(1, var_Config, conn_Config);
       for (TPortId i = 0; i < static_cast<TPortId>(getGenDINums()); ++i) {
-        readData(static_cast<TPortId>(i + getGenDIOffset()), *mGenDIs[i], mGenDIConns[i]);
+        readData(static_cast<TPortId>(i + getGenDIOffset()), mGenDIs[i], mGenDIConns[i]);
       }
     }
   }
@@ -97,7 +87,7 @@ namespace forte::eclipse4diac::io::ethercat {
     switch (paIndex) {
       case 0: return &var_QI;
       case 1: return &var_Config;
-      default: return mGenDIs[paIndex - getGenDIOffset()];
+      default: return &mGenDIs[paIndex - getGenDIOffset()];
     }
   }
 
@@ -152,11 +142,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void FORTE_ECModule::createGenInputData() {
-    const size_t n = getGenDINums();
-    mGenDIs = std::make_unique<CIEC_ANY *[]>(n);
-    for (size_t i = 0; i < n; ++i) {
-      mGenDIs[i] = new CIEC_STRING();
-    }
+    mGenDIs = std::make_unique<CIEC_STRING[]>(getGenDINums());
   }
 
   bool FORTE_ECModule::createInterfaceSpec(const char *paConfigString, SFBInterfaceSpec &paInterfaceSpec) {
@@ -263,4 +249,3 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
 } // namespace forte::eclipse4diac::io::ethercat
-
