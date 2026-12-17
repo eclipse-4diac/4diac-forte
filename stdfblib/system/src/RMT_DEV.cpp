@@ -12,6 +12,7 @@
  *    - initial API and implementation and/or initial documentation
  *******************************************************************************/
 #include "RMT_DEV.h"
+#include "ForteBootFileLoader.h"
 #include "forte/stringid.h"
 #include "forte/devicefactory.h"
 
@@ -61,8 +62,14 @@ namespace forte::iec61499::system {
   RMT_DEV::~RMT_DEV() = default;
 
   int RMT_DEV::startDevice() {
+    ForteBootFileLoader bootFileLoader(*this);
+    if (bootFileLoader.needsExit()) {
+      return -1;
+    }
+
     CDevice::startDevice();
     MGR.changeExecutionState(EMGMCommandType::Start);
+    static_cast<void>(bootFileLoader.loadDeviceBootFile());
     return 0;
   }
 
