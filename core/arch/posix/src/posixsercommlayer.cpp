@@ -56,7 +56,7 @@ namespace forte::arch {
       while (0 < nToSend) {
         ssize_t nSentBytes = write(getSerialHandler(), paData, nToSend);
         if (nSentBytes <= 0) {
-          DEVLOG_ERROR("CSerCommLayer: Send failed: %s\n", strerror(errno));
+          util::log::error("CSerCommLayer: Send failed: {}", strerror(errno));
           return com_infra::e_ProcessDataSendFailed;
         }
         nToSend -= nSentBytes;
@@ -73,12 +73,12 @@ namespace forte::arch {
 
     switch (nReadCount) {
       case 0:
-        DEVLOG_INFO("Connection closed by peer\n");
+        util::log::info("Connection closed by peer");
         mInterruptResp = com_infra::e_InitTerminated;
         closeConnection();
         break;
       case -1:
-        DEVLOG_ERROR("CSerCommLayer: read failed: %s\n", strerror(errno));
+        util::log::error("CSerCommLayer: read failed: {}", strerror(errno));
         mInterruptResp = com_infra::e_ProcessDataRecvFaild;
         break;
       default:
@@ -101,7 +101,7 @@ namespace forte::arch {
         open(paSerialParameters.mInterfaceName.c_str(), O_RDWR | O_NOCTTY);
 
     if (fileDescriptor == CFDSelectHandler::scmInvalidFileDescriptor) {
-      DEVLOG_ERROR("CSerCommLayer: open failed: %s\n", strerror(errno));
+      util::log::error("CSerCommLayer: open failed: {}", strerror(errno));
       return com_infra::e_ProcessDataInvalidObject;
     }
 

@@ -28,31 +28,31 @@ namespace forte::arch {
       pthread_attr_t stAttr;
 
       if (pthread_attr_init(&stAttr)) {
-        DEVLOG_ERROR("Error could not get the default thread attributes! %s\n", strerror(errno));
+        util::log::error("Error could not get the default thread attributes! {}", strerror(errno));
         return 0;
       }
 #ifdef __CYGWIN__
       if (pthread_attr_setstacksize(&stAttr, paStackSize)) {
-        DEVLOG_ERROR("Error could not set the stacksize for the thread! %s\n", strerror(errno));
+        log::error("Error could not set the stacksize for the thread! {}", strerror(errno));
         return 0;
       }
 #else //__CYGWIN__
       if (pthread_attr_setstack(&stAttr, mStack, paStackSize)) {
-        DEVLOG_ERROR("Error could not set the stacksize for the thread! %s\n", strerror(errno));
+        util::log::error("Error could not set the stacksize for the thread! {}", strerror(errno));
         return 0;
       }
 #endif //__CYGWIN__
       if (pthread_create(&retVal, &stAttr, threadFunction, this)) {
-        DEVLOG_ERROR("Error could not create the thread! %s\n", strerror(errno));
+        util::log::error("Error could not create the thread! {}", strerror(errno));
         return 0;
       }
       if (pthread_attr_destroy(&stAttr)) {
-        DEVLOG_ERROR("Error could not free the thread attributes! %s\n", strerror(errno));
+        util::log::error("Error could not free the thread attributes! {}", strerror(errno));
         return 0;
       }
     } else {
       if (pthread_create(&retVal, nullptr, threadFunction, this)) {
-        DEVLOG_ERROR("Error could not create the thread! %s\n", strerror(errno));
+        util::log::error("Error could not create the thread! {}", strerror(errno));
         return 0;
       }
     }
