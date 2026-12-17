@@ -22,7 +22,10 @@
 namespace forte::eclipse4diac::io::ethercat {
 
   PdoEntry::PdoEntry(uint16_t paPdoIndex, uint16_t paIndex, uint8_t paSubIndex, uint8_t paBitLength) :
-    mPdoIndex(paPdoIndex),mIndex(paIndex),mSubIndex(paSubIndex),mBitLength(paBitLength) {
+      mPdoIndex(paPdoIndex),
+      mIndex(paIndex),
+      mSubIndex(paSubIndex),
+      mBitLength(paBitLength) {
   }
 
   Pdo::Pdo(uint16_t paIndex, SyncDir paSyncDir, uint8_t paSmIndex) :
@@ -31,18 +34,35 @@ namespace forte::eclipse4diac::io::ethercat {
       mSmIndex(paSmIndex) {
   }
 
-  Sync::Sync(uint8_t paIndex, SyncDir paSyncDir) :
-    mIndex(paIndex), mSyncDir(paSyncDir) {
+  Sync::Sync(uint8_t paIndex, SyncDir paSyncDir) : mIndex(paIndex), mSyncDir(paSyncDir) {
   }
 
-  EntryReg::EntryReg(uint16_t paIndex, uint8_t paSubIndex, uint8_t paSyncIndex, unsigned int paPdoPos, unsigned int paEntryPos) :
-    mIndex(paIndex), mSubIndex(paSubIndex), mSyncIndex(paSyncIndex), mPdoPos(paPdoPos), mEntryPos(paEntryPos),
-    mDomainOffset(0), mBitPosition(0), mOffsetValid(false), mHandleOffset(nullptr), mHandleBitPosition(nullptr) {
+  EntryReg::EntryReg(
+      uint16_t paIndex, uint8_t paSubIndex, uint8_t paSyncIndex, unsigned int paPdoPos, unsigned int paEntryPos) :
+      mIndex(paIndex),
+      mSubIndex(paSubIndex),
+      mSyncIndex(paSyncIndex),
+      mPdoPos(paPdoPos),
+      mEntryPos(paEntryPos),
+      mDomainOffset(0),
+      mBitPosition(0),
+      mOffsetValid(false),
+      mHandleOffset(nullptr),
+      mHandleBitPosition(nullptr) {
   }
 
-  ECDeviceModel::ECDeviceModel(uint16_t paAlias, uint16_t paPosition, uint32_t paVendorId, uint32_t paProductCode, uint32_t paSlotIndexInc, uint32_t paSlotPdoInc) :
-    mAlias(paAlias), mPosition(paPosition), mVendorId(paVendorId), mProductCode(paProductCode), mSlotIndexInc(paSlotIndexInc), mSlotPdoInc(paSlotPdoInc),
-    cachedSyncs(nullptr) {
+  ECDeviceModel::ECDeviceModel(uint16_t paAlias,
+                               uint16_t paPosition,
+                               uint32_t paVendorId,
+                               uint32_t paProductCode,
+                               uint32_t paSlotIndexInc,
+                               uint32_t paSlotPdoInc) :
+      mAlias(paAlias),
+      mPosition(paPosition),
+      mVendorId(paVendorId),
+      mProductCode(paProductCode),
+      mSlotIndexInc(paSlotIndexInc),
+      mSlotPdoInc(paSlotPdoInc) {
   }
 
   ECDeviceModel::~ECDeviceModel() {
@@ -56,7 +76,7 @@ namespace forte::eclipse4diac::io::ethercat {
                      static_cast<unsigned int>(mPosition), static_cast<unsigned int>(paIndex));
       return false;
     }
-    Sync sync {paIndex, paSyncDir};
+    Sync sync{paIndex, paSyncDir};
     mSyncList.push_back(sync);
     return true;
   }
@@ -75,7 +95,7 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECDeviceModel::addPdoEntry(uint16_t paPdoIndex, uint16_t paIndex, uint8_t paSubIndex, uint8_t paBitlength) {
-    PdoEntry entry {paPdoIndex, paIndex, paSubIndex, paBitlength};
+    PdoEntry entry{paPdoIndex, paIndex, paSubIndex, paBitlength};
     mPdoEntryList.push_back(entry);
   }
 
@@ -116,7 +136,8 @@ namespace forte::eclipse4diac::io::ethercat {
     return paRegIndex < mEntryRegList.size() && (!paRequireDomainOffset || mEntryRegList[paRegIndex].mOffsetValid);
   }
 
-  bool ECDeviceModel::bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset, unsigned int *paHandleBitPosition) {
+  bool
+  ECDeviceModel::bindHandleOffset(size_t paRegIndex, unsigned int *paHandleOffset, unsigned int *paHandleBitPosition) {
     util::CCriticalRegion criticalRegion(mMutex);
     if (paRegIndex >= mEntryRegList.size() || paHandleOffset == nullptr || paHandleBitPosition == nullptr) {
       return false;
@@ -156,28 +177,31 @@ namespace forte::eclipse4diac::io::ethercat {
   }
 
   void ECDeviceModel::cleanupSync() {
-    if(cachedSyncs != nullptr) {
-      for (ec_sync_info_t *sync = cachedSyncs; sync->index != 0xff; ++sync) {
-        for (unsigned int i = 0; i < sync->n_pdos; i++) {
-          delete[] sync->pdos[i].entries;
-        }
-        delete[] sync->pdos;
-      }
-
-      delete[] cachedSyncs;
-      cachedSyncs = nullptr;
+    if (mCachedSyncs.empty()) {
+      return;
     }
+
+    for (auto &sync : mCachedSyncs) {
+      if (sync.index != 0xFF) {
+        for (unsigned int i = 0; i < sync.n_pdos; i++) {
+          delete[] sync.pdos[i].entries;
+        }
+        delete[] sync.pdos;
+      }
+    }
+
+    mCachedSyncs.clear();
   }
 
   void ECDeviceModel::getPdoEntrySize(uint16_t paPdoIndex, unsigned int &paPdoEntrySize) {
-    for(int i = 0; i < mPdoEntryList.size(); i++) {
-      if(mPdoEntryList[i].mPdoIndex == paPdoIndex) {
+    for (int i = 0; i < mPdoEntryList.size(); i++) {
+      if (mPdoEntryList[i].mPdoIndex == paPdoIndex) {
         paPdoEntrySize++;
       }
     }
   }
 
-  ec_sync_info_t *ECDeviceModel::getSyncs() {
+  std::vector<ec_sync_info_t> &ECDeviceModel::getSyncs() {
     // Clean up previously cached syncs if any
     cleanupSync();
 
@@ -190,9 +214,8 @@ namespace forte::eclipse4diac::io::ethercat {
       smIndices.insert(sync.mIndex);
     }
 
-    ec_sync_info_t *syncInfos = new ec_sync_info_t[smIndices.size() + 1];
+    mCachedSyncs.reserve(smIndices.size() + 1);
 
-    size_t s = 0;
     for (const uint8_t smIndex : smIndices) {
       // Direction from the ESI <Sm> declaration of this sync manager; without one, from the type of its PDOs.
       const auto esiSync = std::find_if(mSyncList.begin(), mSyncList.end(),
@@ -250,14 +273,13 @@ namespace forte::eclipse4diac::io::ethercat {
         pdoIdx++;
       }
 
-      syncInfos[s++] = {smIndex, dir == SyncDir::Out ? EC_DIR_OUTPUT : EC_DIR_INPUT, pdoCount, pdos, EC_WD_DEFAULT};
+      mCachedSyncs.emplace_back(smIndex, dir == SyncDir::Out ? EC_DIR_OUTPUT : EC_DIR_INPUT, pdoCount, pdos,
+                                EC_WD_DEFAULT);
     }
 
     // End marker expected by ecrt_slave_config_pdos().
-    syncInfos[smIndices.size()] = {0xff};
+    mCachedSyncs.push_back({.index = 0xff});
 
-    // Cache the pointer for later cleanup
-    cachedSyncs = syncInfos;
-    return syncInfos;
+    return mCachedSyncs;
   }
 } // namespace forte::eclipse4diac::io::ethercat
