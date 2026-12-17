@@ -13,6 +13,7 @@
  *** Name: SPLIT_DWORD_INTO_WORDS
  *** Description: this Function extracts the 2 WORD from a dword
  *** Version:
+ ***     3.0.2: 2026-12-10/Franz Höpfinger -  - fix WORD_01 to use the upper WORD
  ***     3.0.1: 2026-09-29/Martin Jobst -  - fix ST package declaration
  ***     3.0: 2025-04-14/Patrick Aigner -  - changed package
  ***     1.1: 2024-07-24/Moritz Ortmeier - HR Agrartechnik - rename Function and change Output Variables
@@ -155,7 +156,7 @@ namespace forte::eclipse4diac::utils::splitting {
 #line 15 "SPLIT_DWORD_INTO_WORDS.fct"
       st_lv_WORD_00 = st_lv_IN.cpartial<CIEC_WORD>(0);
 #line 16 "SPLIT_DWORD_INTO_WORDS.fct"
-      st_lv_WORD_01 = st_lv_IN.cpartial<CIEC_BOOL>(1);
+      st_lv_WORD_01 = st_lv_IN.cpartial<CIEC_WORD>(1);
     }
   } // namespace
 } // namespace forte::eclipse4diac::utils::splitting
