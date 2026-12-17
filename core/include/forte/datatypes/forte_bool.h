@@ -81,6 +81,7 @@ namespace forte {
        *        -1 on on error
        */
       int fromString(const char *paValue) override;
+
       /*! \brief Converts data type value to string
        *
        *   This command implements a conversion function from C++ data type
@@ -89,6 +90,16 @@ namespace forte {
        *   \param paTargetBuf Reference to the provided buffer
        */
       void toString(std::string &paTargetBuf) const override;
+
+      /*! \brief Converts data type value to ASN.1 based on ISO/IEC 8825
+       *
+       *   This command implements a conversion function from C++ data type
+       *   to ASN.1 format according to IEC 61499 Compliance Profile for
+       *   Feasibility Demonstrations based on ISO/IEC 8825.
+       *   Pure virtual function implementation.
+       *   \param paTargetBuf buffer for storing the ASN.1 encoded sequence
+       */
+      void toASN1Binary(std::vector<uint8_t> &paTargetBuf) const override;
 
     private:
   };
