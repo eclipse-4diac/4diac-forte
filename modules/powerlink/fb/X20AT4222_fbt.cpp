@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2012 - 2024 AIT
+ * Copyright (c) 2012 AIT
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -14,6 +14,8 @@
 #include "X20AT4222_fbt.h"
 
 using namespace forte::literals;
+
+namespace forte::powerlink {
 
 DEFINE_FIRMWARE_FB(FORTE_X20AT4222, "X20AT4222"_STRID)
 
@@ -159,3 +161,5 @@ CDataConnection *FORTE_X20AT4222::getDOConUnchecked(const TPortId paIndex) {
   }
   return nullptr;
 }
+
+} // namespace forte::powerlink

@@ -21,6 +21,11 @@ if(@FORTE_COM_OPC_UA@)
   find_dependency(open62541 1.5.8 REQUIRED)
 endif()
 
+if("@FORTE_MODULE_POWERLINK@" AND NOT WIN32)
+  # the openPOWERLINK stack is linked statically and needs the thread library
+  find_dependency(Threads REQUIRED)
+endif()
+
 include(${CMAKE_CURRENT_LIST_DIR}/forte-export.cmake)
 
 check_required_components(forte)

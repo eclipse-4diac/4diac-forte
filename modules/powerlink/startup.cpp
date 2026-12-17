@@ -14,6 +14,8 @@
 
 #include <EplWrapper.h>
 
+namespace forte::powerlink {
+
 namespace {
   void powerlinkStartupHook(int, char **) {
     CEplStackWrapper::eplMainInit();
@@ -21,3 +23,5 @@ namespace {
 
   [[maybe_unused]] const forte::StartupHookRegistry::EntryImpl<powerlinkStartupHook> entry;
 } // namespace
+
+} // namespace forte::powerlink

@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2012 - 2024 AIT
+ * Copyright (c) 2012 AIT, HR Agrartechnik GmbH
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -9,11 +9,14 @@
  * Contributors:
  *   Filip Andren - initial API and implementation and/or initial documentation
  *   Michael Gafert - converted to new FB style
+ *   Franz Höpfinger - report initialization errors
  *******************************************************************************/
 
 #include "POWERLINK_MN_fbt.h"
 
 using namespace forte::literals;
+
+namespace forte::powerlink {
 
 DEFINE_FIRMWARE_FB(FORTE_POWERLINK_MN, "POWERLINK_MN"_STRID)
 
@@ -63,9 +66,10 @@ void FORTE_POWERLINK_MN::executeEvent(const TEventID paEIID, CEventChainExecutio
       CEplStackWrapper *eplStack = &CEplStackWrapper::getInstance();
 
       eplStack->waitUntilOperational(false);
-      eplStack->eplStackInit(var_APP_CFG.c_str(), var_CDC_CFG.c_str(), var_DEV_NAME.c_str());
+      const int result = eplStack->eplStackInit(var_APP_CFG.c_str(), var_CDC_CFG.c_str(), var_DEV_NAME.c_str());
 
-      // TODO check if error occured during initialization
+      var_QO = CIEC_BOOL(result == 0);
+      var_STATUS = (result == 0) ? "OK"_STRING : "Initialization of the POWERLINK stack failed"_STRING;
 
       sendOutputEvent(scmEventINITOID, paECET);
 
@@ -139,3 +143,5 @@ CDataConnection *FORTE_POWERLINK_MN::getDOConUnchecked(const TPortId paIndex) {
   }
   return nullptr;
 }
+
+} // namespace forte::powerlink

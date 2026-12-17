@@ -14,14 +14,21 @@
 #define POWERLINKFUNCTIONBLOCKAO_H
 
 #include "forte/funcbloc.h"
+#include "forte/datatypes/forte_bool.h"
+#include "forte/datatypes/forte_int.h"
+#include "forte/datatypes/forte_real.h"
+#include "forte/datatypes/forte_uint.h"
+#include "forte/datatypes/forte_usint.h"
 #include "forte/arch/forte_sync.h"
 
 #include "EplCNCallback.h"
 #include "EplWrapper.h"
 
+namespace forte::powerlink {
+
 class PowerlinkFunctionBlockAO : public CFunctionBlock, public IEplCNCallback {
     EplMapping eplMapping;
-    CSyncObject sync;
+    arch::CSyncObject sync;
     bool initOk;
 
     void cnSynchCallback() override;
@@ -40,5 +47,7 @@ class PowerlinkFunctionBlockAO : public CFunctionBlock, public IEplCNCallback {
                                const CIEC_USINT &var_CNID,
                                const CIEC_UINT &var_MODID);
 };
+
+} // namespace forte::powerlink
 
 #endif // POWERLINKFUNCTIONBLOCKAO_H

@@ -12,6 +12,8 @@
 #ifndef _EPLCNCALLBACK_H_
 #define _EPLCNCALLBACK_H_
 
+namespace forte::powerlink {
+
 class IEplCNCallback {
   public:
     virtual void cnSynchCallback() = 0;
@@ -19,5 +21,7 @@ class IEplCNCallback {
   protected:
     virtual ~IEplCNCallback() = default;
 };
+
+} // namespace forte::powerlink
 
 #endif //_EPLCNCALLBACK_H_
