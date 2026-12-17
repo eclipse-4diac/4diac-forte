@@ -24,3 +24,7 @@ forte_test_add_sourcefile_cpp(ec_config_struct_names_test.cpp)
 forte_test_add_sourcefile_cpp(ECParentDevice_tester.cpp)
 forte_test_add_sourcefile_cpp(ec_model_tester.cpp)
 forte_test_add_sourcefile_cpp(ec_device_handle_tester.cpp)
+forte_test_add_sourcefile_cpp(esi_catalog_vendor_key_test.cpp)
+
+forte_test_add_inc_directories(${CMAKE_SOURCE_DIR}/modules/ethercat/utils)
+forte_test_add_link_library(tinyxml)
