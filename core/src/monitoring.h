@@ -143,6 +143,7 @@ namespace forte {
 
       internal::SFBMonitoringEntry &findOrCreateFBMonitoringEntry(CFunctionBlock *paFB,
                                                                   std::span<const StringId> paNameList);
+      size_t estimateResponseSize() const;
       void readResourceWatches(std::string &paResponse);
 
       void updateMonitoringData();
