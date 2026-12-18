@@ -76,6 +76,7 @@ namespace forte::iec61499::system {
         executeRQST();
         // send response
         CCommFB::sendData();
+        RQST() = CIEC_STRING();
       }
     }
   }
