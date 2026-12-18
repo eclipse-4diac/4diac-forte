@@ -97,7 +97,7 @@ namespace forte::io {
 
       void readToBuffer() override {
         T tempValue;
-        mHandle->get(tempValue);
+        mHandle->read(tempValue);
         mBuffer.push(tempValue);
       }
 
