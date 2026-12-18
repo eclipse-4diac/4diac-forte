@@ -9,6 +9,7 @@
  * Contributors:
  * Milan Vathoopan, Guru Chandrasekhara - initial API and implementation and/or initial documentation
  * Jose Cabral - Cleaning
+ * Franz Hoepfinger - delete a task only once it is parked
  ************************************************************************************/
 #include "forte/arch/forte_thread.h"
 #include "forte/util/criticalregion.h"
@@ -32,10 +33,13 @@ namespace forte::arch {
 
   void CFreeRTOSThread::deleteFreeRTOSTask() {
     if (mFreeRTOSThreadHandle != nullptr) {
-      /* On SMP (dual-core ESP32) there is a narrow window between runThread() waking
-       * join() and threadFunction() actually reaching vTaskDelay(). Calling vTaskDelete
-       * on a Running task across cores hangs on ESP-IDF SMP, so we wait. */
-      while (eTaskGetState(mFreeRTOSThreadHandle) == eRunning) {
+      /* After runThread() has woken join(), the task still releases mRunSync and returns
+       * before it parks in vTaskDelay(). Until then it is Running (on the other core of an
+       * SMP system, where vTaskDelete() on it hangs) or Ready (preempted): deleting it
+       * there would end it while it holds the mutex. Once parked it is Suspended or
+       * Blocked, as nothing on that path blocks before vTaskDelay(). */
+      for (eTaskState state = eTaskGetState(mFreeRTOSThreadHandle); state == eRunning || state == eReady;
+           state = eTaskGetState(mFreeRTOSThreadHandle)) {
         vTaskDelay(1);
       }
       vTaskDelete(mFreeRTOSThreadHandle);
