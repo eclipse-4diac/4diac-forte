@@ -1,6 +1,6 @@
 // Copyright (c) 2026 KT Elektronik GmbH
 // SPDX-License-Identifier: EPL-2.0
-#include "safe_io_handle.h"
+#include "forte/io/mapper/safe_io_handle.h"
 #include "forte/util/devlog.h"
 namespace forte::io {
   std::array<std::atomic<SafeIOHandle *>, SafeIOHandle::MAX_HANDLES> SafeIOHandle::sHandles{};

@@ -33,3 +33,6 @@ target_sources(forte-core PRIVATE
 
 add_subdirectory(com)
 add_subdirectory(serlayer)
+if (FORTE_MODULE_WDT)
+    target_sources(forte-core PRIVATE wdt_backend.cpp)
+endif ()

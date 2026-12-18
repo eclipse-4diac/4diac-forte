@@ -14,7 +14,7 @@
 #define ZEPHYR_IO_HANDLE_PWM_H
 
 #include "forte/io/mapper/io_observer.h"
-#include "safe_io_handle.h"
+#include "forte/io/mapper/safe_io_handle.h"
 #include "forte/datatypes/forte_dword.h"
 
 #include <IODeviceController.h>

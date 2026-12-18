@@ -17,6 +17,7 @@
 #include <IOHandleQDECDescriptor.h>
 #include "IODeviceController.h"
 #include <vector>
+#include "forte/arch/wdt_backend.h"
 
 using namespace std::literals;
 using namespace forte::literals;
@@ -194,6 +195,9 @@ namespace forte {
   }
 
   void FORTE_ZephyrIO::onStartup(CEventChainExecutionThread *const paECET) {
+    forte::wdt::setDevMode(static_cast<bool>(var_WDT_DEV_MODE));
+    const auto swapMs = var_SWAP_TIMEOUT.getInMilliSeconds();
+    forte::wdt::setSwapTimeout(swapMs >= cgMinSwapTimeoutMs ? static_cast<uint32_t>(swapMs) : cgDefaultSwapTimeoutMs);
     std::vector<IODeviceController::PinRequest> pinReqs;
     pinReqs.reserve(kNumPortPins);
     for (size_t a = 0; a < kNumPortPins; ++a) {

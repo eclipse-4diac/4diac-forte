@@ -133,7 +133,6 @@ target_include_directories(app PRIVATE
     "${FORTE_SOURCE_DIR}/core/arch/common/include"
     "${FORTE_SOURCE_DIR}/core/arch/zephyr/include"
     "${FORTE_SOURCE_DIR}/modules/zephyr/handle"
-    "${FORTE_SOURCE_DIR}/modules/zephyr/handle"
     "${FORTE_BINARY_DIR}/core/include"
     "${FORTE_BINARY_DIR}/include"
     "${FORTE_BINARY_DIR}/core/src_gen"
@@ -264,7 +263,7 @@ In your app's `src/main.cpp`, initialize networking (e.g., DHCPv4) and launch th
 
 #include "forte/forteinstance.h"
 #include "forte/arch/forte_architecture.h"
-#include "safe_io_handle.h"
+#include "forte/io/mapper/safe_io_handle.h"
 
 LOG_MODULE_REGISTER(forte_app, LOG_LEVEL_INF);
 

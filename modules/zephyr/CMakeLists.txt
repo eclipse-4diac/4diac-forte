@@ -12,6 +12,7 @@
 #############################################################################
 
 option(FORTE_MODULE_ZEPHYR "Zephyr RTOS hardware I/O support" OFF)
+option(FORTE_MODULE_WDT "Multi-channel watchdog support" ON)
 
 if (NOT FORTE_MODULE_ZEPHYR)
     return()
@@ -65,7 +66,7 @@ add_custom_target(forte_zephyr_io_gen DEPENDS "${ZEPHYR_IO_GEN_INC}" "${ZEPHYR_I
 add_library(forte-zephyr STATIC)
 add_dependencies(forte-zephyr forte_zephyr_io_gen)
 set_property(GLOBAL APPEND PROPERTY FORTE_TARGETS forte-zephyr)
-target_link_libraries(forte-zephyr PUBLIC forte-core)
+target_link_libraries(forte-zephyr PUBLIC forte-core forte-wdt)
 target_link_libraries(forte PUBLIC forte-zephyr)
 install(TARGETS forte-zephyr EXPORT forte-export)
 
@@ -101,7 +102,6 @@ target_sources(forte-zephyr PRIVATE
         handle/IOHandleADC.cpp
         handle/IOHandlePWM.cpp
         handle/IOHandleLEDStrip.cpp
-        handle/safe_io_handle.cpp
         handle/IOHandleQDEC.cpp
 )
 

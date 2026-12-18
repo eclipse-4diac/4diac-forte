@@ -32,3 +32,7 @@ if(FORTE_COM_ETH)
     )
     set_property(TARGET forte-core APPEND PROPERTY FORTE_HANDLERS "forte::arch::CFDSelectHandler:forte/arch/sockhand.h")
 endif()
+
+if(FORTE_MODULE_WDT)
+    target_sources(forte-core PRIVATE wdt_backend.cpp)
+endif()

@@ -23,7 +23,7 @@ namespace forte::io {
     protected:
       void registerHandle() noexcept;
       void unregisterHandle() noexcept;
-      void onObserverDetach(IOObserver &paObserver);
+      void onObserverDetach(IOObserver &paObserver) override;
 
     private:
       static std::array<std::atomic<SafeIOHandle *>, MAX_HANDLES> sHandles;
