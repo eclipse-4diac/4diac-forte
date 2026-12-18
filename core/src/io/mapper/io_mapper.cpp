@@ -154,6 +154,7 @@ namespace forte::io {
     }
     if ((*it)->mHandle != nullptr) {
       DEVLOG_INFO("[IOMapper] Disconnected %s (lost observer)\n", (*it)->mId.c_str());
+      (*it)->mHandle->onObserverDetach(paObserver);
     }
     DEVLOG_DEBUG("[IOMapper] Deregister observer %s\n", (*it)->mId.c_str());
     paObserver.bind(nullptr);
