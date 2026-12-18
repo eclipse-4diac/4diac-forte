@@ -1,63 +1,67 @@
-/************************************************************************************
- Copyright (c) 2024 KT Elektronik GmbH
- This program and the accompanying materials are made available under the
- terms of the Eclipse Public License 2.0 which is available at
- http://www.eclipse.org/legal/epl-2.0.
-
- SPDX-License-Identifier: EPL-2.0
-
- Contributors:
-  Dirk Kaar - initial API and implementation and/or initial documentation
- ************************************************************************************/
-
-#ifndef ZEPHYRIO_DEVICE_CONTROLLER_H
-#define ZEPHYRIO_DEVICE_CONTROLLER_H
-
+// Copyright (c) 2024, 2026 KT Elektronik GmbH
+// SPDX-License-Identifier: EPL-2.0
+#pragma once
 #include "forte/io/device/io_controller.h"
 #include "forte/io/mapper/io_handle.h"
 #include "forte/extevhan.h"
-
-#include <handler/IOHandleDescriptor.h>
-
-class IODeviceController : public forte::io::IODeviceController,
-                           public RegisterExternalEventHandler<IODeviceController> {
+#include "forte/arch/forte_sync.h"
+#include "forte/util/criticalregion.h"
+#include <IOHandleDescriptor.h>
+#include <array>
+#include <cstdint>
+#include <span>
+#include <string>
+namespace forte {
+  class FORTE_ZephyrIOBase;
+}
+class IODeviceController final : public forte::io::IODeviceController,
+                                 public forte::RegisterExternalEventHandler<IODeviceController> {
   public:
     using HandleDescriptor = forte::io::IODeviceController::HandleDescriptor;
     using IOMapper = forte::io::IOMapper;
     using IOHandle = forte::io::IOHandle;
-
-  public:
-    explicit IODeviceController(CDeviceExecution &paDeviceExecution);
-    ~IODeviceController() override;
-
-    struct Config : forte::io::IODeviceController::Config {
-        unsigned int updateInterval = 0; // Sets the period for the data update cycle, default 0 means infinite.
+    struct PinRequest {
+        int32_t ctrlId{0};
+        int32_t pin{0};
+        forte::StringId portName{};
     };
-
+    explicit IODeviceController(forte::CDeviceExecution &paDeviceExecution);
+    ~IODeviceController() override;
+    struct Config : forte::io::IODeviceController::Config {
+        unsigned int updateInterval = 0;
+    };
     IOHandle *createIOHandle(HandleDescriptor &paHandleDescriptor) override;
-
     void setConfig(struct forte::io::IODeviceController::Config *paConfig) override;
-
     void handleChangeEvent(IOHandle *paHandle) override;
+    std::string claimPins(const forte::FORTE_ZephyrIOBase &paOwner, std::span<const PinRequest> paRequests);
+    void releaseMyPins();
 
   protected:
     void onAliveChanged(bool paNewValue) override {
+      (void) paNewValue;
       mUpdateSema.inc();
     }
     const char *init() override {
-      DEVLOG_INFO("IODeviceController::init\n");
       return nullptr;
     }
     void runLoop() override;
     void deInit() override {
-      DEVLOG_INFO("IODeviceController::deInit\n");
+      releaseMyPins();
+      mHasPolledInputs = false;
       mUpdateSema.inc();
     }
-
     bool isHandleValueEqual(IOHandle &paHandle) override;
-
+    static constexpr size_t cgMaxPinClaims = 64;
+    struct PinClaim {
+        const IODeviceController *ctrl{nullptr};
+        const forte::FORTE_ZephyrIOBase *owner{nullptr};
+        int32_t ctrlId{0};
+        int32_t pin{0};
+        forte::StringId portName{};
+    };
+    static std::array<PinClaim, cgMaxPinClaims> smPinClaims;
+    static forte::arch::CSyncObject smPinClaimMutex;
     struct Config mConfig;
-    CSemaphore mUpdateSema;
+    forte::arch::CSemaphore mUpdateSema;
+    bool mHasPolledInputs{false};
 };
-
-#endif /* ifndef ZEPHYRIO_DEVICE_CONTROLLER_H */
