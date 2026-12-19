@@ -18,9 +18,14 @@ include(CheckLinkerFlag)
 
 target_link_libraries(forte-core PUBLIC
         pthread
-        $<$<NOT:$<BOOL:${APPLE}>>:rt>
         $<$<BOOL:${BUILD_SHARED_LIBS}>:dl>
 )
+
+# Only include the rt libs in targets that have the rt lib
+find_library(RT_LIBRARY rt)
+if(RT_LIBRARY)
+    target_link_libraries(forte-core PRIVATE ${RT_LIBRARY})
+endif()
 
 set(FORTE_POSIX_GENERATE_MAP_FILE FALSE CACHE BOOL "Enable the generation of map files")
 mark_as_advanced(FORTE_POSIX_GENERATE_MAP_FILE)
