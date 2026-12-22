@@ -23,11 +23,20 @@
 
 namespace forte::arch {
   namespace {
-    void logErrorMessageToDevlog(const char *paMessage, int paErrorNumber) {
+    void logErrorMessageToDevlog(const char *paMessage,
+                                 int paErrorNumber,
+                                 forte::util::E_MsgLevel errorlevel = forte::util::E_MsgLevel::Error) {
       LPSTR pacErrorMessage = nullptr;
       FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
-                    nullptr, paErrorNumber, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), pacErrorMessage, 0, nullptr);
-      DEVLOG_ERROR(paMessage, paErrorNumber, pacErrorMessage);
+                    nullptr, paErrorNumber, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), (LPSTR) &pacErrorMessage, 0,
+                    nullptr);
+      switch (errorlevel) {
+        case forte::util::E_MsgLevel::Info: DEVLOG_INFO(paMessage, paErrorNumber, pacErrorMessage); break;
+        case forte::util::E_MsgLevel::Warning: DEVLOG_WARNING(paMessage, paErrorNumber, pacErrorMessage); break;
+        case forte::util::E_MsgLevel::Debug: DEVLOG_DEBUG(paMessage, paErrorNumber, pacErrorMessage); break;
+        case forte::util::E_MsgLevel::Trace: FORTE_TRACE(paMessage, paErrorNumber, pacErrorMessage); break;
+        case forte::util::E_MsgLevel::Error: DEVLOG_ERROR(paMessage, paErrorNumber, pacErrorMessage); break;
+      }
       LocalFree(pacErrorMessage);
     }
 
@@ -67,7 +76,8 @@ namespace forte::arch {
 
     int nOptVal = 1;
     if (setsockopt(nSocket, SOL_SOCKET, SO_REUSEADDR, (char *) &nOptVal, sizeof(nOptVal)) == SOCKET_ERROR) {
-      logErrorMessageToDevlog("CWin32SocketInterface: could not set socket option SO_REUSEADDR: %d - %s\n", WSAGetLastError());
+      logErrorMessageToDevlog("CWin32SocketInterface: could not set socket option SO_REUSEADDR: %d - %s\n",
+                              WSAGetLastError());
       return nRetVal;
     }
 
@@ -155,9 +165,13 @@ namespace forte::arch {
       nRetVal = recv(paSockD, paData, paBufSize, 0);
     } while ((SOCKET_ERROR == nRetVal) && (WSAEINTR == h_errno)); // recv got interrupt / recieving again
     if (SOCKET_ERROR == nRetVal) {
-      logErrorMessageToDevlog("CWin32SocketInterface: TCP-Socket recv() failed: %d - %s\n", WSAGetLastError());
+      const int nLastError = WSAGetLastError();
       if (WSAECONNRESET == nLastError) {
+        logErrorMessageToDevlog("CWin32SocketInterface: TCP-Socket closed by peer during recv(): %d - %s\n", nLastError,
+                                forte::util::E_MsgLevel::Info);
         nRetVal = 0; // inform higher levels that the peer closed connection
+      } else {
+        logErrorMessageToDevlog("CWin32SocketInterface: TCP-Socket recv() failed: %d - %s\n", nLastError);
       }
     }
     return nRetVal;
