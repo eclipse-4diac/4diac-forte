@@ -23,11 +23,12 @@
 
 namespace forte::arch {
   namespace {
-    LPSTR getErrorMessage(int paErrorNumber) {
+    void logErrorMessageToDevlog(const char *paMessage, int paErrorNumber) {
       LPSTR pacErrorMessage = nullptr;
       FormatMessage(FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_IGNORE_INSERTS,
                     nullptr, paErrorNumber, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT), pacErrorMessage, 0, nullptr);
-      return pacErrorMessage;
+      DEVLOG_ERROR(paMessage, paErrorNumber, pacErrorMessage);
+      LocalFree(pacErrorMessage);
     }
 
     void displayActualPort(CWin32SocketInterface::TSocketDescriptor paSocket) {
@@ -37,10 +38,7 @@ namespace forte::arch {
         unsigned short assignedPort = ntohs(stSockAddr.sin_port);
         DEVLOG_INFO("CWin32SocketInterface: Socket is listening on port: %d\n", assignedPort);
       } else {
-        int nLastError = WSAGetLastError();
-        LPSTR pacErrorMessage = getErrorMessage(nLastError);
-        DEVLOG_ERROR("CWin32SocketInterface: getsockname() failed: %d - %s\n", nLastError, pacErrorMessage);
-        LocalFree(pacErrorMessage);
+        logErrorMessageToDevlog("CWin32SocketInterface: getsockname() failed: %d - %s\n", WSAGetLastError());
       }
     }
   } // namespace
@@ -59,10 +57,7 @@ namespace forte::arch {
 
     TSocketDescriptor nSocket = socket(AF_INET, SOCK_STREAM, IPPROTO_TCP);
     if (nSocket == INVALID_SOCKET) {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: Couldn't create socket: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: Couldn't create socket: %d - %s\n", WSAGetLastError());
       return nRetVal;
     }
     struct sockaddr_in stSockAddr = {0};
@@ -72,26 +67,18 @@ namespace forte::arch {
 
     int nOptVal = 1;
     if (setsockopt(nSocket, SOL_SOCKET, SO_REUSEADDR, (char *) &nOptVal, sizeof(nOptVal)) == SOCKET_ERROR) {
-      LPSTR pacErrorMessage = getErrorMessage(WSAGetLastError());
-      DEVLOG_ERROR("CWin32SocketInterface: could not set socket option SO_REUSEADDR:  %s\n", pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: could not set socket option SO_REUSEADDR: %d - %s\n", WSAGetLastError());
       return nRetVal;
     }
 
     if (bind(nSocket, (struct sockaddr *) &stSockAddr, sizeof(struct sockaddr)) != 0) {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: bind() failed: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: bind() failed: %d - %s\n", WSAGetLastError());
       return nRetVal;
     }
 
     if (listen(nSocket, 1) == SOCKET_ERROR) { // for the classic IEC 61499 server only one connection at the same time
       // is accepted TODO mayb make this adjustable for future extensions
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: listen() failed: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: listen() failed: %d - %s\n", WSAGetLastError());
       return nRetVal;
     }
 
@@ -121,19 +108,13 @@ namespace forte::arch {
       stSockAddr.sin_port = htons(paPort);
 
       if (SOCKET_ERROR == connect(nSocket, (struct sockaddr *) &stSockAddr, sizeof(struct sockaddr))) {
-        int nLastError = WSAGetLastError();
-        LPSTR pacErrorMessage = getErrorMessage(nLastError);
-        DEVLOG_ERROR("CWin32SocketInterface: connect() failed: %d - %s\n", nLastError, pacErrorMessage);
-        LocalFree(pacErrorMessage);
+        logErrorMessageToDevlog("CWin32SocketInterface: connect() failed: %d - %s\n", WSAGetLastError());
         closeSocket(nSocket);
       } else {
         nRetVal = nSocket;
       }
     } else {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: Couldn't create socket: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: Couldn't create socket: %d - %s\n", WSAGetLastError());
     }
     return nRetVal;
   }
@@ -145,10 +126,7 @@ namespace forte::arch {
     TSocketDescriptor nRetVal = accept(paListeningSockD, &client_addr, &sin_size);
 
     if (INVALID_SOCKET == nRetVal) {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: Couldn't create socket: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: Couldn't create socket: %d - %s\n", WSAGetLastError());
     }
     return nRetVal;
   }
@@ -162,9 +140,7 @@ namespace forte::arch {
       // TODO: check if open connection (socket might be closed by peer)
       nRetVal = static_cast<int>(send(paSockD, paData, nToSend, 0));
       if (nRetVal <= 0) {
-        LPSTR pacErrorMessage = getErrorMessage(WSAGetLastError());
-        DEVLOG_ERROR("TCP-Socket Send failed: %s\n", pacErrorMessage);
-        LocalFree(pacErrorMessage);
+        logErrorMessageToDevlog("TCP-Socket Send failed: %d - %s\n", WSAGetLastError());
         break;
       }
       nToSend -= nRetVal;
@@ -179,10 +155,7 @@ namespace forte::arch {
       nRetVal = recv(paSockD, paData, paBufSize, 0);
     } while ((SOCKET_ERROR == nRetVal) && (WSAEINTR == h_errno)); // recv got interrupt / recieving again
     if (SOCKET_ERROR == nRetVal) {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: TCP-Socket recv() failed: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: TCP-Socket recv() failed: %d - %s\n", WSAGetLastError());
       if (WSAECONNRESET == nLastError) {
         nRetVal = 0; // inform higher levels that the peer closed connection
       }
@@ -208,10 +181,7 @@ namespace forte::arch {
       mDestAddr->sin_family = AF_INET;
       mDestAddr->sin_port = htons(paPort);
     } else {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: UDP-Socket socket() failed: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: UDP-Socket socket() failed: %d - %s\n", WSAGetLastError());
     }
 
     if (paMCInterface) {
@@ -273,22 +243,13 @@ namespace forte::arch {
 
           nRetVal = nSocket;
         } else {
-          int nLastError = WSAGetLastError();
-          LPSTR pacErrorMessage = getErrorMessage(nLastError);
-          DEVLOG_ERROR("CWin32SocketInterface: bind() failed: %d - %s\n", nLastError, pacErrorMessage);
-          LocalFree(pacErrorMessage);
+          logErrorMessageToDevlog("CWin32SocketInterface: bind() failed: %d - %s\n", WSAGetLastError());
         }
       } else {
-        int nLastError = WSAGetLastError();
-        LPSTR pacErrorMessage = getErrorMessage(nLastError);
-        DEVLOG_ERROR("CWin32SocketInterface: setsockopt(SO_REUSEADDR) failed: %d - %s\n", nLastError, pacErrorMessage);
-        LocalFree(pacErrorMessage);
+        logErrorMessageToDevlog("CWin32SocketInterface: setsockopt(SO_REUSEADDR) failed: %d - %s\n", WSAGetLastError());
       }
     } else {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: Couldn't create socket: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: Couldn't create socket: %d - %s\n", WSAGetLastError());
     }
     return nRetVal;
   }
@@ -306,10 +267,7 @@ namespace forte::arch {
       nRetVal = static_cast<int>(
           sendto(paSockD, paData, nToSend, 0, (struct sockaddr *) paDestAddr, sizeof(struct sockaddr)));
       if (nRetVal <= 0) {
-        int nLastError = WSAGetLastError();
-        LPSTR pacErrorMessage = getErrorMessage(nLastError);
-        DEVLOG_ERROR("CWin32SocketInterface: UDP-Socket Send failed: %d - %s\n", nLastError, pacErrorMessage);
-        LocalFree(pacErrorMessage);
+        logErrorMessageToDevlog("CWin32SocketInterface: UDP-Socket Send failed: %d - %s\n", WSAGetLastError());
         break;
       }
       nToSend -= nRetVal;
@@ -325,10 +283,7 @@ namespace forte::arch {
     } while ((SOCKET_ERROR == nRetVal) && (WSAEINTR == h_errno)); // recv got interrupt / recieving again
 
     if (SOCKET_ERROR == nRetVal) {
-      int nLastError = WSAGetLastError();
-      LPSTR pacErrorMessage = getErrorMessage(nLastError);
-      DEVLOG_ERROR("CWin32SocketInterface: UDP-Socket recvfrom() failed: %d - %s\n", nLastError, pacErrorMessage);
-      LocalFree(pacErrorMessage);
+      logErrorMessageToDevlog("CWin32SocketInterface: UDP-Socket recvfrom() failed: %d - %s\n", WSAGetLastError());
     }
     return nRetVal;
   }
