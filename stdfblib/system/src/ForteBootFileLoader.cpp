@@ -1,6 +1,8 @@
 /*******************************************************************************
  * Copyright (c) 2017 fortiss GmbH
- *               2022 Primetals Technologies Austria GmbH
+ *                    Primetals Technologies Austria GmbH
+ *                    Martin Erich Jobst
+ *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
  * http://www.eclipse.org/legal/epl-2.0.
@@ -10,12 +12,17 @@
  * Contributors:
  *   Monika Wenger
  *    - initial API and implementation and/or initial documentation
- *    Martin Melik Merkumians - changes for removed implicit constructor for
+ *   Martin Melik Merkumians - changes for removed implicit constructor for
  *      primitve types
+ *   Martin Erich Jobst
+ *    - add convenience functions for devices
  *******************************************************************************/
 
 #include "ForteBootFileLoader.h"
 #include "ForteBootFileLoader_config.h"
+#include "CommandParser.h"
+#include "forte/device.h"
+#include "forte/mgmcmdstruct.h"
 #include <utility>
 #include <cstring>
 #include "forte/util/devlog.h"
@@ -41,6 +48,22 @@ namespace forte::iec61499::system {
                                            const std::optional<std::string> &paPathToFile) :
       mCallback(std::move(paCallback)) {
     openBootFile(std::move(paPathToFile));
+  }
+
+  ForteBootFileLoader::ForteBootFileLoader(CDevice &paDevice, const std::optional<std::string> &paPathToFile) :
+      mCallback([this, &paDevice](const std::string_view paDest, const std::string_view paCommand) {
+        EMGMResponse response = CommandParser(mCommand).parseMGMCommand(paDest, paCommand);
+        if (response == EMGMResponse::Ready) {
+          response = paDevice.executeMGMCommand(mCommand);
+        }
+
+        if (response != EMGMResponse::Ready) {
+          DEVLOG_ERROR("Boot file error. Device says error is %s\n", forte::mgm_cmd::getResponseText(response).data());
+        }
+        return response == EMGMResponse::Ready;
+      }) {
+    mCommand.mAdditionalParams.reserve(255);
+    openBootFile(paPathToFile);
   }
 
   ForteBootFileLoader::~ForteBootFileLoader() {
@@ -124,6 +147,21 @@ namespace forte::iec61499::system {
       DEVLOG_ERROR("Loading cannot proceed because the boot file is no opened\n");
     }
     return eResp;
+  }
+
+  DeviceBootFileLoadResult ForteBootFileLoader::loadDeviceBootFile() {
+    if (needsExit()) {
+      return DeviceBootFileLoadResult::FatalMissing;
+    }
+    if (!isOpen()) {
+      return DeviceBootFileLoadResult::Skipped;
+    }
+    if (loadBootFile() != LOAD_RESULT_OK) {
+      return DeviceBootFileLoadResult::Error;
+    }
+
+    DEVLOG_INFO("Bootfile correctly loaded\n");
+    return DeviceBootFileLoadResult::Loaded;
   }
 
   bool ForteBootFileLoader::readLine(std::string &line) const {

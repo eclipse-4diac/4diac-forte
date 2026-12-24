@@ -26,7 +26,9 @@ namespace forte::iec61499::system {
   }
 
   int OPCUA_DEV::startDevice() {
-    RMT_DEV::startDevice();
+    if (RMT_DEV::startDevice() != 0) {
+      return -1;
+    }
     if (mOPCUAMgr.initialize() != EMGMResponse::Ready) {
       return -1;
     }

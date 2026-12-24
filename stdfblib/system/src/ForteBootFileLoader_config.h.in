@@ -16,9 +16,5 @@
 #include <string_view>
 
 namespace forte::iec61499::system {
-#cmakedefine01 FORTE_SUPPORT_BOOT_FILE
-  constexpr bool cgSupportBootFile = FORTE_SUPPORT_BOOT_FILE;
-#undef FORTE_SUPPORT_BOOT_FILE
-
   constexpr std::string_view cgBootFileLocation = "@FORTE_BOOT_FILE_LOCATION@";
 }
