@@ -649,21 +649,32 @@ namespace forte::iec61499::system {
     return parseConnectionContent(paScanner);
   }
 
+  namespace {
+    constexpr size_t cgMonitorHeaderReserveOverhead = 40;
+  }
+
   void CommandParser::generateMonitorResponse(CIEC_STRING &paResponseText, EMGMResponse paResponse) {
     if (paResponse != EMGMResponse::Ready) {
+      mCommand.mMonitorResponse.clear();
       generateShortResponse(paResponseText, paResponse);
     } else {
-      paResponseText.reserve(mCommand.mMonitorResponse.length() + mCommand.mID.length() + 74);
-      paResponseText.append("<Response ID=\"");
-      paResponseText.append(mCommand.mID);
-      paResponseText.append("\"");
-      paResponseText.append(">\n  ");
+      std::string header;
+      header.reserve(mCommand.mID.length() + cgMonitorHeaderReserveOverhead);
+      header.append("<Response ID=\"");
+      header.append(mCommand.mID);
+      header.append("\">\n  ");
       if (mCommand.mCMD == EMGMCommandType::MonitoringReadWatches) {
-        paResponseText.append("<Watches>\n    ");
-        paResponseText.append(mCommand.mMonitorResponse);
-        paResponseText.append("\n  </Watches>");
+        header.append("<Watches>\n    ");
+        mCommand.mMonitorResponse.insert(0, header);
+        mCommand.mMonitorResponse.append("\n  </Watches>\n</Response>");
+        const size_t prevLen = paResponseText.length();
+        paResponseText = CIEC_STRING(std::move(mCommand.mMonitorResponse));
+        mCommand.mMonitorResponse.reserve(prevLen);
+      } else {
+        mCommand.mMonitorResponse.clear();
+        header.append("\n</Response>");
+        paResponseText = CIEC_STRING(std::move(header));
       }
-      paResponseText.append("\n</Response>");
     }
   }
 } // namespace forte::iec61499::system
