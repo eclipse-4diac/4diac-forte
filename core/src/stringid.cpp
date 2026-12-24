@@ -13,9 +13,10 @@
 
 #include "forte/stringid.h"
 
+#include <algorithm>
 #include <deque>
 #include <string>
-#include <unordered_set>
+#include <vector>
 
 #include "forte/arch/forte_sync.h"
 #include "forte/util/criticalregion.h"
@@ -27,9 +28,9 @@ namespace forte {
       return internMutex;
     }
 
-    std::unordered_set<std::string_view> &internSet() {
-      static std::unordered_set<std::string_view> internSet;
-      return internSet;
+    std::vector<std::string_view> &internTable() {
+      static std::vector<std::string_view> internTable;
+      return internTable;
     }
 
     std::deque<std::string> &runtimeDeque() {
@@ -40,13 +41,19 @@ namespace forte {
 
   std::string_view StringId::intern(const std::string_view paString) {
     util::CCriticalRegion lock(internMutex());
-    return *internSet().insert(paString).first;
+    auto &table = internTable();
+    const auto it = std::lower_bound(table.begin(), table.end(), paString);
+    if (it != table.end() && *it == paString) {
+      return *it;
+    }
+    return *table.insert(it, paString);
   }
 
   StringId StringId::lookup(std::string_view paString) {
     util::CCriticalRegion lock(internMutex());
-    const auto it = internSet().find(paString);
-    if (it == internSet().end()) {
+    const auto &table = internTable();
+    const auto it = std::lower_bound(table.begin(), table.end(), paString);
+    if (it == table.end() || *it != paString) {
       return {};
     }
     return StringId(*it);
@@ -54,9 +61,10 @@ namespace forte {
 
   StringId StringId::insert(const std::string_view paString) {
     util::CCriticalRegion lock(internMutex());
-    auto it = internSet().find(paString);
-    if (it == internSet().end()) {
-      it = internSet().insert(runtimeDeque().emplace_back(paString)).first;
+    auto &table = internTable();
+    auto it = std::lower_bound(table.begin(), table.end(), paString);
+    if (it == table.end() || *it != paString) {
+      it = table.insert(it, runtimeDeque().emplace_back(paString));
     }
     return StringId(*it);
   }
