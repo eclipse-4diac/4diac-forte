@@ -12,9 +12,10 @@
 
 #include "IOHandlePWM.h"
 
+using namespace forte;
+
 class IOHandlePWMPeriod : public forte::io::IOHandle {
-    using IOObserver = forte::io::IOObserver;
-    using IOHandle = IOHandle;
+    using IOHandle = forte::io::IOHandle;
     using IOMapper = forte::io::IOMapper;
 
   public:
@@ -28,32 +29,23 @@ class IOHandlePWMPeriod : public forte::io::IOHandle {
       DEVLOG_DEBUG("IOHandlePWMPeriod::get\n");
       static_cast<CIEC_DWORD &>(paState) = mValue;
     }
+
     void set(const CIEC_ANY &paState) override {
       DEVLOG_DEBUG("IOHandlePWMPeriod::set\n");
       mValue = static_cast<const CIEC_DWORD &>(paState);
       mMasterHandle->reload();
     }
 
-  protected:
-    void onObserver(IOObserver *paObserver) {
-      DEVLOG_INFO("IOHandlePWMPeriod::onObserver\n");
-      IOHandle::onObserver(paObserver);
-      mDirection = paObserver->getDirection();
-    }
-
-    void dropObserver() {
-      DEVLOG_INFO("IOHandlePWMPeriod::dropObserver\n");
-      IOHandle::dropObserver();
-    }
-
   private:
-    IOHandlePWM *const mMasterHandle{0};
+    IOHandlePWM *const mMasterHandle{nullptr};
     CIEC_DWORD mValue{0};
 };
 
 IOHandlePWM::IOHandlePWM(IODeviceController &paDeviceCtrl, std::string const &paId, const pwm_dt_spec *paPWMSpec) :
     IOHandle(paDeviceCtrl, IOMapper::Out, CIEC_ANY::e_DWORD),
     mPWMSpec(paPWMSpec) {
+  setHasSafeState(true);
+  mSafePulseNs = 0;
   if (!pwm_is_ready_dt(getPWMSpec())) {
     DEVLOG_ERROR("IOHandlePWM::IOHandlePWM: failed to configure %s channel %d\n", getPWMSpec()->dev->name,
                  getPWMSpec()->channel);
@@ -63,11 +55,12 @@ IOHandlePWM::IOHandlePWM(IODeviceController &paDeviceCtrl, std::string const &pa
   if (!paId.empty()) {
     mPwmPeriodId = paId + "_Period";
     mPwmPeriodHandle = new IOHandlePWMPeriod(paDeviceCtrl, this);
-    IOMapper::getInstance().registerHandle(mPwmPeriodId, mPwmPeriodHandle);
+    IOMapper::getInstance().registerHandle(mPwmPeriodId, *mPwmPeriodHandle);
   }
 }
 
 IOHandlePWM::~IOHandlePWM() {
+  unregisterHandle();
   DEVLOG_INFO("IOHandlePWM dtor\n");
   // stop PWM, or set idle to 100%
   if (mPwmPeriodHandle != nullptr) {
@@ -80,6 +73,10 @@ IOHandlePWM::~IOHandlePWM() {
 void IOHandlePWM::get(CIEC_ANY &paState) {
   DEVLOG_DEBUG("IOHandlePWM::get\n");
   static_cast<CIEC_DWORD &>(paState) = mValue;
+}
+
+void IOHandlePWM::forceSafe() {
+  pwm_set_pulse_dt(getPWMSpec(), mSafePulseNs);
 }
 
 void IOHandlePWM::set(const CIEC_ANY &paState) {
@@ -100,15 +97,4 @@ void IOHandlePWM::reload() {
                  static_cast<uint32_t>(mValue));
     pwm_set_pulse_dt(getPWMSpec(), mValue);
   }
-}
-
-void IOHandlePWM::onObserver(IOObserver *paObserver) {
-  DEVLOG_INFO("IOHandlePWM::onObserver\n");
-  IOHandle::onObserver(paObserver);
-  mDirection = paObserver->getDirection();
-}
-
-void IOHandlePWM::dropObserver() {
-  DEVLOG_INFO("IOHandlePWM::dropObserver\n");
-  IOHandle::dropObserver();
 }
