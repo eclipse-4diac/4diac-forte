@@ -23,6 +23,8 @@ class IOHandleDescriptor : public forte::io::IODeviceController::HandleDescripto
       Gpio,
       Adc,
       Pwm,
+      LedStrip,
+      Qdec,
     };
 
     HandleType mType;

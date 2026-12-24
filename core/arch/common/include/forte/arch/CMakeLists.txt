@@ -30,3 +30,4 @@ set_source_files_properties(
         PROPERTIES
         SKIP_LINTING ON
 )
+target_sources(forte-core PUBLIC FILE_SET HEADERS FILES wdt_backend.h)

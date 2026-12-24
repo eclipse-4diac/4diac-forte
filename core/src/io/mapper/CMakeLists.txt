@@ -18,4 +18,5 @@ target_sources(forte-core PRIVATE
         io_handle.cpp
         io_mapper.cpp
         io_handle_bit.cpp
+        safe_io_handle.cpp
 )
