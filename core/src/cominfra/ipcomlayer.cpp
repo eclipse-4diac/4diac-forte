@@ -1,5 +1,5 @@
 /*******************************************************************************
- * Copyright (c) 2010 fortiss, TU Wien ACIN, OFFIS e.V., MSR Software GmbH
+ * Copyright (c) 2010 fortiss, TU Wien ACIN, OFFIS e.V., MSR Software GmbH, HR Agrartechnik GmbH
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -14,6 +14,7 @@
  *WIN32 Michael Hofmann - fix for fragmented packets Patrik Smejkal - rename interrupt in interruptCCommFB Jörg Walter -
  *improve UDP multicast support
  *    Tim Grocki - flush receive state when the peer closes or a server send fails
+ *    Franz Hoepfinger - close a TCP connection after a receive error
  *******************************************************************************/
 #include "ipcomlayer.h"
 
@@ -230,7 +231,25 @@ namespace forte::com_infra {
             mConnectionState = e_Listening;
           }
           break;
-        case -1: mInterruptResp = e_ProcessDataRecvFaild; break;
+        case -1:
+          if (e_Subscriber == mFb->getComServiceType()) {
+            // a UDP receive error can be temporary, the subscriber keeps its socket
+            mInterruptResp = e_ProcessDataRecvFaild;
+            break;
+          }
+          // the socket would be reported readable again at once and fail again, so handle the error like a
+          // closed connection
+          DEVLOG_ERROR("Receiving on the TCP connection of FB %s failed, closing it\n",
+                       mFb->getFullQualifiedApplicationInstanceName('.').c_str());
+          mInterruptResp = e_InitTerminated;
+          // as when the peer closes, a server must not pass partial data on to the next client
+          flush();
+          closeSocket(&mSocketID);
+          if (e_Server == mFb->getComServiceType()) {
+            // Move server into listening mode again
+            mConnectionState = e_Listening;
+          }
+          break;
         default:
           // we successfully received data
           mBufFillSize += nRetVal;
