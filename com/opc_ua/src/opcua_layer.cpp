@@ -60,6 +60,21 @@ namespace forte::com_infra::opc_ua {
                  ";type=" + std::to_string(static_cast<int>(paNodeId->identifierType));
       }
     }
+
+    // The client callbacks don't pass a node ID. For reading and subscribing, the node pairs of the action are in the
+    // order of the RDs, so the node ID can be taken from there.
+    const UA_NodeId *
+    getNodeIdOfRD(const COPC_UA_Helper::UA_RecvVariable_handle &paHandle, CActionInfo *paActionInfo, size_t paRDIndex) {
+      if (nullptr != paHandle.mNodeId || nullptr == paActionInfo) {
+        return paHandle.mNodeId;
+      }
+      const CActionInfo::UA_ActionType action = paActionInfo->getAction();
+      if ((CActionInfo::eRead == action || CActionInfo::eSubscribe == action) &&
+          paRDIndex < paActionInfo->getNodePairInfo().size()) {
+        return paActionInfo->getNodePairInfo()[paRDIndex].getNodeId();
+      }
+      return nullptr;
+    }
   } // namespace
 
   COPC_UA_Layer::COPC_UA_Layer(CComLayer *paUpperLayer, CBaseCommFB *paComFB) :
@@ -158,10 +173,13 @@ namespace forte::com_infra::opc_ua {
                 handleRecv->mData[i]->type == COPC_UA_Helper::getOPCUATypeFromAny(*mRDBuffer[bufferIndex])) {
               COPC_UA_Helper::convertFromOPCUAType(handleRecv->mData[i]->data, *mRDBuffer[bufferIndex]);
             } else {
+              const UA_NodeId *nodeId =
+                  mIsObjectNodeStruct ? handleRecv->mNodeId
+                                      : getNodeIdOfRD(*handleRecv, mActionInfo.get(), static_cast<size_t>(bufferIndex));
               DEVLOG_ERROR("[OPC UA LAYER]: RD_%lld of FB %s (Node ID %s) has no data, is not a scalar or there is a "
                            "type mismatch\n",
                            bufferIndex, getCommFB()->getFullQualifiedApplicationInstanceName(smSeparator).c_str(),
-                           nodeIdToString(handleRecv->mNodeId).c_str());
+                           nodeIdToString(nodeId).c_str());
               mInterruptResp = e_ProcessDataRecvFaild;
               break;
             }
