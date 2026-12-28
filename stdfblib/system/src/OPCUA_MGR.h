@@ -727,8 +727,6 @@ namespace forte {
 
         UA_StatusCode addReference(UA_Server *paServer, UA_NodeId &paMethodId);
 
-        void clearMGMCommand();
-
         void setMGMCommand(EMGMCommandType paCMD,
                            StringId paDestination,
                            const char *paAdditionalParams,

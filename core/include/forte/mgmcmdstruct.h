@@ -35,6 +35,12 @@ namespace forte {
    *    - mAdditionalParams = ""
    */
   struct SManagementCMD {
+
+      enum class EMonitorEncoding {
+        XML,
+        FastInfoset,
+      };
+
       /*!\brief An identification number for the requested command based on the definitons in the standard.
        *
        * See the constants in devadmin.h for the available commands
@@ -73,6 +79,8 @@ namespace forte {
 
       /*\brief pointer to the response to generate the correct response */
       std::string mMonitorResponse;
+
+      EMonitorEncoding mMonitorEncoding{EMonitorEncoding::XML};
 
       void clear();
   };

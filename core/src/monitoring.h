@@ -136,14 +136,18 @@ namespace forte {
 
       EMGMResponse addWatch(TNameIdentifier &paNameList);
       EMGMResponse removeWatch(TNameIdentifier &paNameList);
-      EMGMResponse readWatches(std::string &paResponse);
+      EMGMResponse readWatches(SManagementCMD &paCommand);
       EMGMResponse clearForce(TNameIdentifier &paNameList);
       EMGMResponse triggerEvent(TNameIdentifier &paNameList);
       EMGMResponse resetEventCount(TNameIdentifier &paNameList);
 
       internal::SFBMonitoringEntry &findOrCreateFBMonitoringEntry(CFunctionBlock *paFB,
                                                                   std::span<const StringId> paNameList);
-      void readResourceWatches(std::string &paResponse);
+      void readResourceWatches(SManagementCMD &paCommand);
+
+      void createXMLResponse(std::string &paResponse);
+
+      void createFastInfosetResponse(std::string &paResponse);
 
       void updateMonitoringData();
 

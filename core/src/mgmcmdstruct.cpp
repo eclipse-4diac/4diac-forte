@@ -23,5 +23,6 @@ namespace forte {
     mAdditionalParams.clear();
     mID.clear();
     mMonitorResponse.clear();
+    mMonitorEncoding = EMonitorEncoding::XML;
   }
 } // namespace forte

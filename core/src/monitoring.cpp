@@ -24,6 +24,8 @@
 #include "resource_internal.h"
 #include "forte/ecet.h"
 #include "forte/util/string_utils.h"
+#include "forte/datatypes/forte_udint.h"
+#include "forte/datatypes/forte_bool.h"
 #include <string>
 #include <string_view>
 
@@ -132,6 +134,161 @@ namespace forte {
         paResponse.append(std::to_string(paEventWatchEntry.mEventDataBuf));
         paResponse += "\"/>\n</Port>"sv;
       }
+
+      enum class EFIElement : uint8_t {
+        Resource = 1,
+        FB = 2,
+        Port = 3,
+        Data = 4,
+      };
+
+      enum class EFIAttribute : uint8_t {
+        Name = 1,
+        Value = 2,
+        Forced = 3,
+      };
+
+      struct SFIBuffer {
+          std::vector<uint8_t> mData;
+          bool mPendingTerminator{false};
+      };
+
+      /* Terminator symbol for terminating single element or attribute */
+      constexpr uint8_t TERMINATOR_SINGLE = 0xF0;
+      /* Terminator symbol for terminating two consecutive elements or attributes */
+      constexpr uint8_t TERMINATOR_DOUBLE = 0xFF;
+
+      constexpr uint8_t ELEMENT_WITH_ATTR = 0x40;
+      constexpr uint8_t ELEMENT_NO_ATTR = 0x00;
+
+      constexpr uint8_t BITMASK_LENGTH_ENCODING_8BIT = 0x08; // Length Range 9 to 264 bytes
+      constexpr uint8_t BITMASK_LENGTH_ENCODING_32BIT = 0x0C; // Length Range 265 to 2^32 bytes
+      constexpr size_t LENGTH_LOWER_BOUND_3BIT = 1;
+      constexpr size_t LENGTH_LOWER_BOUND_8BIT = 9;
+      constexpr size_t LENGTH_LOWER_BOUND_32BIT = 265;
+
+      // Element encoder for element indices 1...32
+      constexpr uint8_t encodeElement(EFIElement paElem, bool paHasAttr = true) {
+        // TODO: Add check for index range
+        return static_cast<uint8_t>((paHasAttr ? ELEMENT_WITH_ATTR : ELEMENT_NO_ATTR) |
+                                    (static_cast<uint8_t>(paElem) - 1U));
+      }
+
+      // Attribute encoder for attribute indices 1...64
+      constexpr uint8_t encodeAttribute(EFIAttribute paAttr) {
+        // TODO: Add check for index range
+        return static_cast<uint8_t>(static_cast<uint8_t>(paAttr) - 1U);
+      }
+
+      /*!
+       * Emits Terminator and pushes Double Terminator symbol (0xFF) into the buffer
+       * if a Terminator is already emitted. Otherwise, the request is marked as a pending Terminator.
+       */
+      void emitTerminator(SFIBuffer &paBuffer) {
+        if (paBuffer.mPendingTerminator) {
+          paBuffer.mData.push_back(TERMINATOR_DOUBLE);
+          paBuffer.mPendingTerminator = false;
+        } else {
+          paBuffer.mPendingTerminator = true;
+        }
+      }
+
+      /*!
+       * Pushes single Terminator symbol into (0xF0) into the buffer
+       * if a Terminator is already emitted. Otherwise, no action is taken.
+       */
+      void pushTerminator(SFIBuffer &paBuffer) {
+        if (paBuffer.mPendingTerminator) {
+          paBuffer.mData.push_back(TERMINATOR_SINGLE);
+          paBuffer.mPendingTerminator = false;
+        }
+      }
+
+      std::string getPortName(const TNameIdentifier &paPortID) {
+        std::string portName;
+        util::join(paPortID.cbegin(), paPortID.cend(), {}, cgNameDelimiter, portName);
+        return portName;
+      }
+
+      void encodeLiteralSize(SFIBuffer &paBuffer, size_t valSize) {
+        if (valSize <= LENGTH_LOWER_BOUND_8BIT - 1) { // range [1;8]
+          paBuffer.mData.push_back(static_cast<uint8_t>(valSize - LENGTH_LOWER_BOUND_3BIT)); /*  */
+        } else if (valSize <= LENGTH_LOWER_BOUND_32BIT - 1) {
+          paBuffer.mData.push_back(BITMASK_LENGTH_ENCODING_8BIT);
+          paBuffer.mData.push_back(static_cast<uint8_t>(valSize - LENGTH_LOWER_BOUND_8BIT));
+        } else {
+          paBuffer.mData.push_back(BITMASK_LENGTH_ENCODING_32BIT);
+          size_t encodedSize = valSize - LENGTH_LOWER_BOUND_32BIT;
+          paBuffer.mData.push_back(static_cast<uint8_t>((encodedSize >> 24) & 0xFF));
+          paBuffer.mData.push_back(static_cast<uint8_t>((encodedSize >> 16) & 0xFF));
+          paBuffer.mData.push_back(static_cast<uint8_t>((encodedSize >> 8) & 0xFF));
+          paBuffer.mData.push_back(static_cast<uint8_t>(encodedSize));
+        }
+      }
+
+      void
+      encodeLiteralAttribute(SFIBuffer &paBuffer, std::string_view paValue, EFIAttribute paAttr = EFIAttribute::Name) {
+        paBuffer.mData.push_back(encodeAttribute(paAttr));
+        // TODO: encode first octet of literal string such that WriteToTable can be enabled
+        encodeLiteralSize(paBuffer, paValue.size());
+        paBuffer.mData.insert(paBuffer.mData.end(), paValue.begin(), paValue.end());
+      }
+
+      void startElement(SFIBuffer &paBuffer, EFIElement paElement) {
+        pushTerminator(paBuffer);
+        paBuffer.mData.push_back(encodeElement(paElement));
+      }
+
+      void startNamedElement(SFIBuffer &paBuffer, EFIElement paElement, std::string_view paName) {
+        startElement(paBuffer, paElement);
+        encodeLiteralAttribute(paBuffer, paName);
+        emitTerminator(paBuffer);
+      }
+
+      void encodeASN1ElementAttribute(SFIBuffer &paBuffer, const CIEC_ANY &paDataValue, EFIAttribute paAttribute) {
+        paBuffer.mData.push_back(encodeAttribute(paAttribute));
+        paDataValue.toASN1Binary(paBuffer.mData);
+      }
+
+      void encodeDataBody(SFIBuffer &paBuffer, const CIEC_ANY &paDataValue, CIEC_BOOL paForced) {
+        encodeASN1ElementAttribute(paBuffer, paDataValue, EFIAttribute::Value);
+        encodeASN1ElementAttribute(paBuffer, paForced, EFIAttribute::Forced);
+        emitTerminator(paBuffer); // Terminates Data Attributes
+      }
+
+      void encodeDataElement(SFIBuffer &paBuffer, const CDataWatchEntry &paDataWatchEntry) {
+        startElement(paBuffer, EFIElement::Data);
+        if (!paDataWatchEntry.mDataBuffer) {
+          emitTerminator(paBuffer);
+          return;
+        }
+        encodeDataBody(paBuffer, *paDataWatchEntry.mDataBuffer, CIEC_BOOL{paDataWatchEntry.mForced});
+        emitTerminator(paBuffer); // Terminates Data Element
+      }
+
+      void encodeDataPort(SFIBuffer &paBuffer, const CDataWatchEntry &paDataWatchEntry) {
+        startNamedElement(paBuffer, EFIElement::Port, getPortName(paDataWatchEntry.getPortId()));
+        encodeDataElement(paBuffer, paDataWatchEntry);
+        emitTerminator(paBuffer); // Terminates Port Element
+      }
+
+      void encodeEventBody(SFIBuffer &paBuffer, const CIEC_ANY &paDataValue) {
+        encodeASN1ElementAttribute(paBuffer, paDataValue, EFIAttribute::Value);
+        emitTerminator(paBuffer); // Terminates Data Attribute
+      }
+
+      void encodeEventElement(SFIBuffer &paBuffer, const CEventWatchEntry &paEventWatchEntry) {
+        CIEC_UDINT eventCount = CIEC_UDINT{paEventWatchEntry.mEventDataBuf};
+        startElement(paBuffer, EFIElement::Data);
+        encodeEventBody(paBuffer, eventCount);
+        emitTerminator(paBuffer); // Terminates Data Element
+      }
+
+      void encodeEventPort(SFIBuffer &paBuffer, const CEventWatchEntry &paEventWatchEntry) {
+        startNamedElement(paBuffer, EFIElement::Port, getPortName(paEventWatchEntry.getPortId()));
+        encodeEventElement(paBuffer, paEventWatchEntry);
+        emitTerminator(paBuffer); // Terminates Port Element
+      }
     } // namespace
 
     void CDataWatchEntry::update(const CFunctionBlock &paFB) {
@@ -153,7 +310,7 @@ namespace forte {
     switch (paCommand.mCMD) {
       case EMGMCommandType::MonitoringAddWatch: retVal = addWatch(paCommand.mFirstParam); break;
       case EMGMCommandType::MonitoringRemoveWatch: retVal = removeWatch(paCommand.mFirstParam); break;
-      case EMGMCommandType::MonitoringReadWatches: retVal = readWatches(paCommand.mMonitorResponse); break;
+      case EMGMCommandType::MonitoringReadWatches: retVal = readWatches(paCommand); break;
       case EMGMCommandType::MonitoringForce:
         retVal = mResource.writeValue(paCommand.mFirstParam, paCommand.mAdditionalParams, true);
         break;
@@ -240,17 +397,16 @@ namespace forte {
     return EMGMResponse::NoSuchObject;
   }
 
-  EMGMResponse CMonitoringHandler::readWatches(std::string &paResponse) {
-    paResponse.clear();
+  EMGMResponse CMonitoringHandler::readWatches(SManagementCMD &paCommand) {
     if (&mResource == &mResource.getParent()) {
       // we are in the device
       for (CFBContainer::TFBContainerList::iterator itRunner = mResource.getChildren().begin();
            itRunner != mResource.getChildren().end(); ++itRunner) {
-        static_cast<CResource *>(*itRunner)->getInternal().getMonitoringHandler().readResourceWatches(paResponse);
+        static_cast<CResource *>(*itRunner)->getInternal().getMonitoringHandler().readResourceWatches(paCommand);
       }
     } else {
       // we are within a resource
-      readResourceWatches(paResponse);
+      readResourceWatches(paCommand);
     }
 
     return EMGMResponse::Ready;
@@ -327,33 +483,72 @@ namespace forte {
     return *mFBMonitoringList.emplace(it, std::move(fullFBName), paFB);
   }
 
-  void CMonitoringHandler::readResourceWatches(std::string &paResponse) {
-    if (!mFBMonitoringList.empty()) {
-      paResponse += "<Resource name=\""sv;
-      paResponse += mResource.getInstanceNameId();
+  void CMonitoringHandler::readResourceWatches(SManagementCMD &paCommand) {
+    if (paCommand.mMonitorEncoding == SManagementCMD::EMonitorEncoding::FastInfoset) {
+      createFastInfosetResponse(paCommand.mMonitorResponse);
+    } else {
+      createXMLResponse(paCommand.mMonitorResponse);
+    }
+  }
+
+  void CMonitoringHandler::createXMLResponse(std::string &paResponse) {
+    paResponse.clear();
+    if (mFBMonitoringList.empty()) {
+      return;
+    }
+    paResponse += "<Resource name=\""sv;
+    paResponse += mResource.getInstanceNameId();
+    paResponse += internal::cgClosingXMLTag;
+
+    updateMonitoringData();
+
+    for (auto &monitoringEntry : mFBMonitoringList) {
+      paResponse += "<FB name=\""sv;
+      paResponse += monitoringEntry.getFullFBName();
       paResponse += internal::cgClosingXMLTag;
 
-      updateMonitoringData();
-
-      for (auto &monitoringEntry : mFBMonitoringList) {
-        paResponse += "<FB name=\""sv;
-        paResponse += monitoringEntry.getFullFBName();
-        paResponse += internal::cgClosingXMLTag;
-
-        // add the data watches
-        for (auto &dataWatch : monitoringEntry.mWatchedDataPoints) {
-          internal::appendDataWatch(paResponse, dataWatch);
-        }
-
-        // add the event watches
-        for (auto &eventWatch : monitoringEntry.mWatchedEventPoints) {
-          internal::appendEventWatch(paResponse, eventWatch);
-        }
-
-        paResponse += "</FB>"sv;
+      // add the data watches
+      for (auto &dataWatch : monitoringEntry.mWatchedDataPoints) {
+        internal::appendDataWatch(paResponse, dataWatch);
       }
-      paResponse += "</Resource>"sv;
+
+      // add the event watches
+      for (auto &eventWatch : monitoringEntry.mWatchedEventPoints) {
+        internal::appendEventWatch(paResponse, eventWatch);
+      }
+
+      paResponse += "</FB>"sv;
     }
+    paResponse += "</Resource>"sv;
+  }
+
+  void CMonitoringHandler::createFastInfosetResponse(std::string &paResponse) {
+    // TODO: clear might need to be done in another place for the case of multiple watched resources
+    paResponse.clear();
+    if (mFBMonitoringList.empty()) {
+      return;
+    }
+    internal::SFIBuffer buffer;
+    // TODO: Check buffer reserve size
+    buffer.mData.reserve(256);
+
+    internal::startNamedElement(buffer, internal::EFIElement::Resource, mResource.getInstanceName());
+    updateMonitoringData();
+    for (auto &monitoringEntry : mFBMonitoringList) {
+      internal::startNamedElement(buffer, internal::EFIElement::FB, monitoringEntry.getFullFBName());
+
+      for (auto &dataWatch : monitoringEntry.mWatchedDataPoints) {
+        internal::encodeDataPort(buffer, dataWatch);
+      }
+      for (auto &eventWatch : monitoringEntry.mWatchedEventPoints) {
+        internal::encodeEventPort(buffer, eventWatch);
+      }
+      internal::emitTerminator(buffer);
+    }
+    internal::emitTerminator(buffer);
+    internal::pushTerminator(buffer);
+
+    paResponse.assign(buffer.mData.begin(), buffer.mData.end());
   }
 
   void CMonitoringHandler::updateMonitoringData() {

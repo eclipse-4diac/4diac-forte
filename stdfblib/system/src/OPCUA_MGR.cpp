@@ -1391,7 +1391,7 @@ namespace forte::iec61499::system {
 
   EMGMResponse OPCUA_MGR::addReadWatchesMethod(UA_Server *paServer) {
     UA_Argument outputArgument;
-    initArgument(outputArgument, UA_TYPES_STRING, smReadWatchesOutArgName, smReadWatchesOutArgDescription);
+    initArgument(outputArgument, UA_TYPES_BYTESTRING, smReadWatchesOutArgName, smReadWatchesOutArgDescription);
     UA_MethodAttributes readWatchesAttr = createAttribute(smReadWatchesDisplayName, smReadWatchesDescription);
     return addMethodNode(paServer, smReadWatchesMethodName, mMgmtTypeId, readWatchesAttr, nullptr, 0, &outputArgument,
                          1, &onReadWatches);
@@ -1414,14 +1414,27 @@ namespace forte::iec61499::system {
     EMGMResponse eRetVal = EMGMResponse::UnsupportedType;
     OPCUA_MGR *uaMGR = static_cast<OPCUA_MGR *>(methodContext);
     uaMGR->setMGMCommand(EMGMCommandType::MonitoringReadWatches, {}, nullptr, nullptr, nullptr);
+    uaMGR->mCommand.mMonitorEncoding = SManagementCMD::EMonitorEncoding::FastInfoset;
+
     eRetVal = uaMGR->mUaDevice.executeMGMCommand(uaMGR->mCommand);
     UA_StatusCode status = scResponseMap.find(eRetVal)->second;
     if (status != UA_STATUSCODE_GOOD) {
       return status;
     }
-    UA_String uaResp = UA_String_fromChars(uaMGR->mCommand.mMonitorResponse.c_str());
-    status = UA_Variant_setScalarCopy(output, &uaResp, &UA_TYPES[UA_TYPES_STRING]);
-    return status;
+    std::string_view response{uaMGR->mCommand.mMonitorResponse};
+    UA_ByteString *uaResponse = UA_ByteString_new();
+    status = UA_ByteString_allocBuffer(uaResponse, response.size());
+    if (status != UA_STATUSCODE_GOOD) {
+      UA_ByteString_delete(uaResponse);
+      return status;
+    }
+
+    if (!response.empty()) {
+      // TODO: Check if open62541 provides alternative
+      std::memcpy(uaResponse->data, response.data(), response.size());
+    }
+    UA_Variant_setScalar(output, uaResponse, &UA_TYPES[UA_TYPES_BYTESTRING]);
+    return UA_STATUSCODE_GOOD;
   }
 
   EMGMResponse OPCUA_MGR::addRemoveWatchMethod(UA_Server *paServer) {
@@ -1623,20 +1636,12 @@ namespace forte::iec61499::system {
                                   UA_EXPANDEDNODEID_NUMERIC(0, UA_NS0ID_MODELLINGRULE_MANDATORY), true);
   }
 
-  void OPCUA_MGR::clearMGMCommand() {
-    mCommand.mDestination = {};
-    mCommand.mFirstParam.clear();
-    mCommand.mSecondParam.clear();
-    mCommand.mAdditionalParams.clear();
-    mCommand.mMonitorResponse.clear();
-  }
-
   void OPCUA_MGR::setMGMCommand(EMGMCommandType paCMD,
                                 StringId paDestination,
                                 const char *paAdditionalParams,
                                 const char *paFirstParam,
                                 const char *paSecondParam) {
-    clearMGMCommand();
+    mCommand.clear();
     mCommand.mCMD = paCMD;
     mCommand.mDestination = paDestination;
     if (paFirstParam != nullptr) {
@@ -1655,7 +1660,7 @@ namespace forte::iec61499::system {
                                 const char *paAdditionalParams,
                                 std::vector<std::string> &paFirstParam,
                                 std::vector<std::string> paSecondParam) {
-    clearMGMCommand();
+    mCommand.clear();
     mCommand.mCMD = paCMD;
     mCommand.mDestination = paDestination;
     if (!paFirstParam.empty()) {
@@ -1710,7 +1715,7 @@ namespace forte::iec61499::system {
 
   UA_StatusCode
   OPCUA_MGR::executeQueryTypeCommand(EMGMCommandType paCMD, std::string_view paTypeName, std::string_view paTypeHash) {
-    clearMGMCommand();
+    mCommand.clear();
     mCommand.mCMD = paCMD;
     mCommand.mFirstParam.push_back(StringId::insert(paTypeName));
     mCommand.mAdditionalParams = paTypeHash;
