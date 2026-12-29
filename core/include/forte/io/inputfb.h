@@ -156,7 +156,7 @@ namespace forte::io {
           return false_BOOL;
         }
 
-        curHandle->get(var_IN);
+        curHandle->read(var_IN);
 
         return true_BOOL;
       }
