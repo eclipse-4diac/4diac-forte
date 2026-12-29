@@ -47,6 +47,12 @@ namespace forte::io {
         DEVLOG_WARNING("[IOMapper] Duplicated handle entry '%s'\n", m.mId.c_str());
         return false;
       }
+      if (paHandle.isInput() && std::any_of(m.mObservers.begin(), m.mObservers.end(), [](const IOObserver *observer) {
+            return observer->getDirection() == Out;
+          })) {
+        DEVLOG_WARNING("[IOMapper] Input handle tried to register with an output observer on '%s'\n", m.mId.c_str());
+        return false;
+      }
       m.mHandle = &paHandle; // entry existed only because of observers
       paHandle.bind(&m);
       DEVLOG_DEBUG("[IOMapper] Register handle %s\n", m.mId.c_str());
@@ -109,6 +115,10 @@ namespace forte::io {
       const auto &obs = m.mObservers;
 
       if (paObserver.getDirection() == Out) {
+        if (m.mHandle != nullptr && m.mHandle->isInput()) {
+          DEVLOG_WARNING("[IOMapper] Output observer tried to register with an input handle on '%s'\n", m.mId.c_str());
+          return false;
+        }
         // check if there is already an output observer registered
         if (std::any_of(obs.begin(), obs.end(), [](const IOObserver *o) { return o->getDirection() == Out; })) {
           DEVLOG_WARNING("[IOMapper] A second output observer tried to register on '%s'\n", m.mId.c_str());
