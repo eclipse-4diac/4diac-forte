@@ -13,6 +13,8 @@
 #include "IOHandleADC.h"
 #include "forte/datatypes/forte_dword.h"
 
+using namespace forte;
+
 IOHandleADC::IOHandleADC(IODeviceController &paDeviceCtrl, const adc_dt_spec *paADCSpec) :
     IOHandle(paDeviceCtrl, IOMapper::In, CIEC_ANY::e_DWORD),
     mADCSpec(paADCSpec) {
@@ -32,6 +34,8 @@ IOHandleADC::IOHandleADC(IODeviceController &paDeviceCtrl, const adc_dt_spec *pa
   k_work_init(&mADCWorkCtx.work, work_callback);
   mADCWorkCtx.self = this;
   k_poll_signal_init(&mSamplingSignal);
+#else // CONFIG_ADC_ASYNC
+  mSequence.options = nullptr;
 #endif // CONFIG_ADC_ASYNC
 }
 
@@ -39,24 +43,14 @@ IOHandleADC::~IOHandleADC() {
   DEVLOG_INFO("IOHandleADC dtor\n");
 #ifdef CONFIG_ADC_ASYNC
   if (mState == SAMPLING || mState == NEWDATA) {
-    struct k_poll_event events[1] = {
-        K_POLL_EVENT_INITIALIZER(K_POLL_TYPE_SIGNAL, K_POLL_MODE_NOTIFY_ONLY, &mSamplingSignal),
-    };
-    k_poll(events, 1, K_FOREVER);
+    struct k_poll_event events;
+    k_poll_event_init(&events, K_POLL_TYPE_SIGNAL, K_POLL_MODE_NOTIFY_ONLY, &mSamplingSignal);
+    k_poll(&events, 1, K_FOREVER);
   }
+  k_work_sync sync;
+  k_work_cancel_sync(&mADCWorkCtx.work, &sync);
 #endif // CONFIG_ADC_ASYNC
   mState = DESTROY;
-}
-
-void IOHandleADC::onObserver(IOObserver *paObserver) {
-  DEVLOG_INFO("IOHandleADC::onObserver\n");
-  IOHandle::onObserver(paObserver);
-  mDirection = paObserver->getDirection();
-}
-
-void IOHandleADC::dropObserver() {
-  DEVLOG_INFO("IOHandleADC::dropObserver\n");
-  IOHandle::dropObserver();
 }
 
 void IOHandleADC::get(CIEC_ANY &paState) {
@@ -66,7 +60,8 @@ void IOHandleADC::get(CIEC_ANY &paState) {
   if (!equal())
 #else // CONFIG_ADC_ASYNC
   const auto prevState = mState;
-  if ((prevState == IDLE && !equal()) || prevState == NEWDATA)
+  const bool hasNewData = (prevState == IDLE && !equal()) || prevState == NEWDATA;
+  if (hasNewData)
 #endif // CONFIG_ADC_ASYNC
   {
     mValue = 0;
@@ -77,8 +72,8 @@ void IOHandleADC::get(CIEC_ANY &paState) {
   }
   static_cast<CIEC_DWORD &>(paState) = CIEC_DWORD(mValue);
 #ifndef CONFIG_ADC_ASYNC
-  if (prevState == IDLE && hasObserver()) {
-    mController->fireIndicationEvent(getObserver());
+  if (prevState == IDLE && hasNewData && hasObserver()) {
+    onChange();
   }
   mState = IDLE;
 #endif // CONFIG_ADC_ASYNC
@@ -141,6 +136,8 @@ void IOHandleADC::work_callback(struct k_work *item) {
   adc_work_context_t *ctx = CONTAINER_OF(item, adc_work_context_t, work);
   // Use this to notify IOHandle of asynchronous value changes, i.e. IRQs
   ctx->self->mState = NEWDATA;
-  ctx->self->onChange();
+  if (ctx->self->hasObserver()) {
+    ctx->self->onChange();
+  }
 }
 #endif // CONFIG_ADC_ASYNC

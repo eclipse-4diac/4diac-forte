@@ -11,6 +11,9 @@
  ************************************************************************************/
 
 #include "IOHandleGPIO.h"
+#include "forte/datatypes/forte_bool.h"
+
+using namespace forte;
 
 IOHandleGPIO::IOHandleGPIO(IODeviceController &paDeviceCtrl,
                            IOMapper::Direction paDirection,
@@ -18,6 +21,10 @@ IOHandleGPIO::IOHandleGPIO(IODeviceController &paDeviceCtrl,
                            gpio_flags_t paFlags) :
     IOHandle(paDeviceCtrl, paDirection, CIEC_ANY::e_BOOL),
     mGPIOSpec(paGPIOSpec) {
+  if ((paFlags & GPIO_OUTPUT) != 0) {
+    setHasSafeState(true);
+    mSafeValue = false;
+  }
   if (!gpio_is_ready_dt(getGPIOSpec())) {
     DEVLOG_ERROR("IOHandleGPIO::IOHandleGPIO: device %s is not ready\n", getGPIOSpec()->port->name);
     return;
@@ -53,25 +60,19 @@ IOHandleGPIO::IOHandleGPIO(IODeviceController &paDeviceCtrl,
 }
 
 IOHandleGPIO::~IOHandleGPIO() {
+  unregisterHandle();
+  if (getGPIOSpec() != nullptr && device_is_ready(getGPIOSpec()->port)) {
+    (void) gpio_pin_configure_dt(getGPIOSpec(), GPIO_DISCONNECTED);
+  }
   DEVLOG_INFO("IOHandleGPIO dtor\n");
   if (!mUsingCallback) {
     return;
   }
+  gpio_pin_interrupt_configure_dt(getGPIOSpec(), GPIO_INT_DISABLE);
   gpio_remove_callback(getGPIOSpec()->port, &mGPIOCallbackCtx.gpio_cb_data);
   k_work_sync sync;
   k_work_cancel_sync(&mGPIOWorkCtx.work, &sync);
   mState = DESTROY;
-}
-
-void IOHandleGPIO::onObserver(IOObserver *paObserver) {
-  DEVLOG_INFO("IOHandleGPIO::onObserver\n");
-  IOHandle::onObserver(paObserver);
-  mDirection = paObserver->getDirection();
-}
-
-void IOHandleGPIO::dropObserver() {
-  DEVLOG_INFO("IOHandleGPIO::dropObserver\n");
-  IOHandle::dropObserver();
 }
 
 void IOHandleGPIO::get(CIEC_ANY &paState) {
@@ -80,9 +81,13 @@ void IOHandleGPIO::get(CIEC_ANY &paState) {
   const bool eq = equal();
   static_cast<CIEC_BOOL &>(paState) = CIEC_BOOL(mValue);
   if (prevState == IDLE && !eq && hasObserver()) {
-    mController->fireIndicationEvent(getObserver());
+    onChange();
   }
   mState = IDLE;
+}
+
+void IOHandleGPIO::forceSafe() {
+  gpio_pin_set_dt(getGPIOSpec(), mSafeValue ? 1 : 0);
 }
 
 void IOHandleGPIO::set(const CIEC_ANY &paState) {
@@ -90,7 +95,7 @@ void IOHandleGPIO::set(const CIEC_ANY &paState) {
   const CIEC_BOOL value = static_cast<const CIEC_BOOL &>(paState);
   mValue = value;
   gpio_pin_set_dt(getGPIOSpec(), value);
-  mController->handleChangeEvent(this);
+  mController.handleChangeEvent(this);
 }
 
 bool IOHandleGPIO::equal() {
@@ -115,5 +120,7 @@ void IOHandleGPIO::work_callback(struct k_work *item) {
   gpio_work_context_t *ctx = CONTAINER_OF(item, gpio_work_context_t, work);
   // Use this to notify IOHandle of asynchronous value changes, i.e. IRQs
   ctx->self->mState = NEWDATA;
-  ctx->self->onChange();
+  if (ctx->self->hasObserver()) {
+    ctx->self->onChange();
+  }
 }

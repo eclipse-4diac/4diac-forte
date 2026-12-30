@@ -31,6 +31,12 @@ file_list.txt
 /src/forte
 /src/src
 
+# Python cache and compiled files
+
+__pycache__/
+*.py[cod]
+*$py.class
+
 # IDE files
 /.vscode/
 /.vs/

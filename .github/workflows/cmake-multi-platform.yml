@@ -7,6 +7,9 @@ on:
     branches: [ "**" ]
   pull_request:
     branches: [ "**" ]
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
 
 jobs:
   build:
@@ -107,3 +110,35 @@ jobs:
         # Execute tests defined by the CMake configuration. Note that --build-config is needed because the default Windows generator is a multi-config generator (Visual Studio generator).
         # See https://cmake.org/cmake/help/latest/manual/ctest.1.html for more detail
         run: ctest --build-config ${{ matrix.build_type }} --verbose
+
+  zephyr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          fetch-depth: 0
+      - name: Check if Zephyr paths changed
+        id: filter
+        run: |
+          if [ "${{ github.event_name }}" != "pull_request" ] || echo "${{ join(github.event.pull_request.labels.*.name, ',' ) }}" | grep -qw zephyr; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          elif git diff --name-only "origin/${{ github.base_ref }}...HEAD" | grep -Eq '^(core/arch/zephyr|modules/zephyr|buildsupport/zephyr|\.github/workflows/cmake-multi-platform\.yml)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install Zephyr host dependencies and ARM GCC
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends gcc-arm-none-eabi libnewlib-arm-none-eabi libstdc++-arm-none-eabi-newlib device-tree-compiler ninja-build gperf
+          pip install --quiet west pyelftools
+      - name: Initialize minimal Zephyr workspace
+        if: steps.filter.outputs.run == 'true'
+        run: |
+          west init -m https://github.com/zephyrproject-rtos/zephyr --mr v4.1.0 /tmp/zephyr-ws
+          cd /tmp/zephyr-ws
+          west update --narrow -o=--depth=1 cmsis
+      - name: Build FORTE for Zephyr (qemu_cortex_m3)
+        if: steps.filter.outputs.run == 'true'
+        run: ZEPHYR_BASE=/tmp/zephyr-ws/zephyr ZEPHYR_TOOLCHAIN_VARIANT=gnuarmemb GNUARMEMB_TOOLCHAIN_PATH=/usr west build -p always -b qemu_cortex_m3 -s buildsupport/zephyr -d /tmp/forte-zephyr-build -t forte_ci -- -DFORTE_DIR=${{ github.workspace }}
