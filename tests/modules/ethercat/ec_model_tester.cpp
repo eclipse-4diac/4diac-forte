@@ -39,7 +39,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1a01, SyncDir::In, 0);
     model.addPdoEntry(0x1a01, 0x6010, 1, 1);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_INPUT, 2);
     BOOST_TEST(syncs[0].pdos[0].index == 0x1a00);
     BOOST_TEST(syncs[0].pdos[0].n_entries == 1);
@@ -58,7 +58,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1600, SyncDir::Out, 0);
     model.addPdoEntry(0x1600, 0x7000, 1, 1);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_OUTPUT, 1);
     BOOST_TEST(syncs[0].pdos[0].index == 0x1600);
     BOOST_TEST(syncs[0].pdos[0].entries[0].index == 0x7000);
@@ -75,7 +75,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdoEntry(0x1600, 0x7000, 1, 16);
     model.addPdoEntry(0x1600, 0x7000, 2, 16);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 2, EC_DIR_OUTPUT, 1);
     BOOST_TEST(syncs[0].pdos[0].index == 0x1600);
     BOOST_TEST(syncs[0].pdos[0].n_entries == 2);
@@ -97,7 +97,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1a02, SyncDir::In, 0);
     model.addPdoEntry(0x1a02, 0x6020, 1, 1);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_INPUT, 2);
     BOOST_TEST(syncs[0].pdos[0].index == 0x1a00);
     BOOST_TEST(syncs[0].pdos[1].index == 0x1a02);
@@ -117,7 +117,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1600, SyncDir::Out, 0);
     model.addPdoEntry(0x1600, 0x7000, 1, 1);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_OUTPUT, 1);
     BOOST_TEST(syncs[0].pdos[0].index == 0x1600);
     checkSync(syncs[1], 1, EC_DIR_INPUT, 1);
@@ -144,7 +144,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1601, SyncDir::Out, 4);
     model.addPdoEntry(0x1601, 0x7010, 1, 8);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 2, EC_DIR_OUTPUT, 1);
     checkSync(syncs[1], 3, EC_DIR_INPUT, 1);
     checkSync(syncs[2], 4, EC_DIR_OUTPUT, 1);
@@ -166,7 +166,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
     BOOST_TEST(model.mEntryRegList[reg].mSyncIndex == 3);
     BOOST_TEST(model.mEntryRegList[reg].mPdoPos == 0U);
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 3, EC_DIR_INPUT, 1);
     BOOST_TEST(syncs[0].pdos[0].index == 0x1a02);
     BOOST_TEST(syncs[1].index == 0xff);
@@ -176,7 +176,7 @@ namespace forte::eclipse4diac::io::ethercat {
     // EK1100: no process data
     ECDeviceModel model(0, 0, 0x2, 0x44c2c52, 0, 0);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     BOOST_TEST(syncs[0].index == 0xff);
   }
 
@@ -188,7 +188,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1a00, SyncDir::In, 2);
     model.addPdoEntry(0x1a00, 0x6000, 1, 8);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 2, EC_DIR_INPUT, 2);
     BOOST_TEST(syncs[1].index == 0xff);
   }
@@ -200,7 +200,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdoEntry(0x1a00, 0x6000, 1, 1);
 
     model.getSyncs();
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_INPUT, 1);
     BOOST_TEST(syncs[1].index == 0xff);
   }
@@ -231,7 +231,7 @@ namespace forte::eclipse4diac::io::ethercat {
     BOOST_TEST(model.mEntryRegList[c1].mEntryPos == 0U);
 
     // the same order as getSyncs() builds the mapping
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     BOOST_TEST(syncs[0].pdos[1].index == 0x1a02);
     BOOST_TEST(syncs[1].pdos[0].index == 0x1a01);
   }
@@ -256,7 +256,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1600, SyncDir::Out, 0);
     model.addPdoEntry(0x1600, 0x7000, 1, 8);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_INPUT, 1);
     BOOST_TEST(syncs[1].index == 0xff);
   }
@@ -269,7 +269,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1600, SyncDir::Out, 0);
     model.addPdoEntry(0x1600, 0x7000, 1, 8);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 0, EC_DIR_OUTPUT, 1);
     checkSync(syncs[1], 3, EC_DIR_INPUT, 1);
     BOOST_TEST(syncs[2].index == 0xff);
@@ -283,7 +283,7 @@ namespace forte::eclipse4diac::io::ethercat {
     model.addPdo(0x1a00, SyncDir::In, 3);
     model.addPdoEntry(0x1a00, 0x6000, 1, 16);
 
-    const ec_sync_info_t *syncs = model.getSyncs();
+    const auto &syncs = model.getSyncs();
     checkSync(syncs[0], 2, EC_DIR_OUTPUT, 0);
     BOOST_TEST(syncs[0].pdos == nullptr);
     checkSync(syncs[1], 3, EC_DIR_INPUT, 1);

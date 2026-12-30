@@ -120,7 +120,7 @@ namespace forte::eclipse4diac::io::ethercat {
        *  The returned array is owned by the model and stays valid until the next call, cleanupSync() or the destruction
        *  of the model.
        */
-      ec_sync_info_t *getSyncs();
+      std::vector<ec_sync_info_t> &getSyncs();
 
       // The following functions lock mMutex themselves.
       bool hasEntryReg(size_t paRegIndex, bool paRequireDomainOffset);
@@ -136,6 +136,6 @@ namespace forte::eclipse4diac::io::ethercat {
       void getPdoEntrySize(uint16_t paPdoIndex, unsigned int &paPdoEntrySize);
 
     private:
-      ec_sync_info_t *cachedSyncs = nullptr;
+      std::vector<ec_sync_info_t> mCachedSyncs;
   };
 } // namespace forte::eclipse4diac::io::ethercat
