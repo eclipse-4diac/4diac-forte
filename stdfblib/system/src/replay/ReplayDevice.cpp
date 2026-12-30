@@ -31,7 +31,9 @@ namespace forte::iec61499::system {
   }
 
   int ReplayDevice::startDevice() {
-    RMT_DEV::startDevice();
+    if (RMT_DEV::startDevice() != 0) {
+      return -1;
+    }
     if (!mReplayMgr.initialize()) {
       return -1;
     }

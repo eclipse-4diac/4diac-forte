@@ -14,6 +14,7 @@
  *   Alois Zoitl - Copied and modified from CFakeTimeDev.h
  *******************************************************************************/
 #include "FakeTimeDev.h"
+#include "ForteBootFileLoader.h"
 #include "forte/stringid.h"
 #include "forte/devicefactory.h"
 #include "../../../arch/fake_time/faketimerha.h"
@@ -67,8 +68,14 @@ namespace forte::iec61499::system {
   FakeTimeDev::~FakeTimeDev() = default;
 
   int FakeTimeDev::startDevice() {
+    ForteBootFileLoader bootFileLoader(*this);
+    if (bootFileLoader.needsExit()) {
+      return -1;
+    }
+
     CDevice::startDevice();
     MGR.changeExecutionState(EMGMCommandType::Start);
+    static_cast<void>(bootFileLoader.loadDeviceBootFile());
     return 0;
   }
 

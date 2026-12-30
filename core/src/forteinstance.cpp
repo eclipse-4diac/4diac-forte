@@ -1,6 +1,6 @@
 /*******************************************************************************
- * Copyright (c) 2024, 2025 Primetals Technologies Austria GmbH,
- *                          Martin Erich Jobst
+ * Copyright (c) 2024 Primetals Technologies Austria GmbH,
+ *                    Martin Erich Jobst
  *
  * This program and the accompanying materials are made available under the
  * terms of the Eclipse Public License 2.0 which is available at
@@ -31,11 +31,25 @@ namespace forte {
       mActiveDevice->deinitialize();
     }
     mActiveDevice = DeviceFactory::create(paMGRID);
-    if (mActiveDevice) {
-      mActiveDevice->initialize();
-      mActiveDevice->startDevice();
+    if (!mActiveDevice) {
+      return false;
     }
-    return mActiveDevice.operator bool();
+
+    if (!mActiveDevice->initialize()) {
+      mActiveDevice->deinitialize();
+      mActiveDevice.reset();
+      return false;
+    }
+
+    if (mActiveDevice->startDevice() < 0) {
+      triggerDeviceShutdown();
+      awaitDeviceShutdown();
+      mActiveDevice->deinitialize();
+      mActiveDevice.reset();
+      return false;
+    }
+
+    return true;
   }
 
   void C4diacFORTEInstance::triggerDeviceShutdown() {

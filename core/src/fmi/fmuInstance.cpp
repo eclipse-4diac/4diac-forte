@@ -12,6 +12,7 @@
  *******************************************************************************/
 #include "core/fmi/fmuInstance.h"
 #include "forte/device.h"
+#include "../../../stdfblib/system/src/ForteBootFileLoader.h"
 
 using namespace forte::literals;
 
@@ -97,21 +98,12 @@ fmuInstance::~fmuInstance() {
 
 bool fmuInstance::loadFBs() {
 
-  CFunctionBlock *devMgr = CTypeLib::createFB("MGR"_STRID, "DEV_MGR"_STRID, mResource);
-  devMgr->getDataInput("QI"_STRID)->fromString("1");
-  devMgr->changeExecutionState(EMGMCommandType::Reset);
-  devMgr->changeExecutionState(EMGMCommandType::Start);
   FMU_DEBUG_LOG(this, MODEL_GUID << " About to load FBs from file " << getBootFileLocation().getValue()
                                  << "\n--------------\n");
-  CIEC_STRING val = "FORTE_BOOT_FILE=";
-  val.append(mBootFileLocation.getValue());
-  if (!putenv(val.getValue())) {
-    FMU_DEBUG_LOG(this, MODEL_GUID << " Set env WORKED \n--------------\n");
-  } else {
-    FMU_DEBUG_LOG(this, MODEL_GUID << " Set env FAILED \n--------------\n");
+  if (forte::iec61499::system::ForteBootFileLoader(*this, std::string(mBootFileLocation.getValue()))
+          .loadDeviceBootFile() == forte::iec61499::system::DeviceBootFileLoadResult::FatalMissing) {
+    return false;
   }
-  devMgr->receiveInputEvent(0, *mResource->getResourceEventExecution()); // the first 0 is the eventID.
-  delete devMgr;
   FMU_DEBUG_LOG(this, MODEL_GUID << " Already loaded \n--------------\n");
 
   populateInputsOutputs(this);
