@@ -18,6 +18,7 @@
 #include "forte/forteinstance.h"
 #include "forte/arch/forte_architecture.h"
 
+#include "forte/util/devlog.h"
 #include "forte/util/mainparam_utils.h"
 
 namespace {
@@ -58,18 +59,18 @@ int main(int argc, char *arg[]) {
   }
 
   if (!g4diacForteInstance.startupNewDevice(ipPort)) {
-    DEVLOG_ERROR("Could not start a new device\n");
+    forte::util::log::error("Could not start a new device\n");
     if constexpr (forte::cgBuildSharedLibs) {
-      DEVLOG_ERROR("Did you load the required shared libraries using '-l'?\n");
+      forte::util::log::error("Did you load the required shared libraries using '-l'?\n");
     } else {
-      DEVLOG_ERROR("Did you link the static libraries into the final executable using '--whole-archive'?\n");
+      forte::util::log::error("Did you link the static libraries into the final executable using '--whole-archive'?\n");
     }
     return -1;
   }
 
-  DEVLOG_INFO("FORTE is up and running\n");
+  forte::util::log::info("FORTE is up and running\n");
   g4diacForteInstance.awaitDeviceShutdown();
-  DEVLOG_INFO("FORTE finished\n");
+  forte::util::log::info("FORTE finished\n");
 
   return 0;
 }

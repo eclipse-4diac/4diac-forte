@@ -31,15 +31,15 @@ namespace forte::arch {
     pthread_condattr_t condAttr;
 
     if (pthread_condattr_init(&condAttr) != 0) {
-      DEVLOG_ERROR("Could not initialize cv attributes\n");
+      util::log::error("Could not initialize cv attributes");
     }
 #ifdef HAVE_PTHREAD_CONDATTR_SETCLOCK
     if (pthread_condattr_setclock(&condAttr, CLOCK_MONOTONIC) != 0) {
-      DEVLOG_ERROR("Could not set cv clock\n");
+      util::log::error("Could not set cv clock");
     }
 #endif
     if (pthread_cond_init(&mCond, &condAttr) != 0) {
-      DEVLOG_ERROR("Could not initialize condition variable\n");
+      util::log::error("Could not initialize condition variable");
     }
     pthread_condattr_destroy(&condAttr);
   }
@@ -85,7 +85,7 @@ namespace forte::arch {
     }
 
     if (rc != 0 && rc != ETIMEDOUT) {
-      DEVLOG_ERROR("Unexpected error during condition variable wait: %i\n", rc);
+      util::log::error("Unexpected error during condition variable wait: {}", rc);
     }
 
     assert(!(rc == 0 && !mPosted) && (bool) "should have been posted when waiting successfully");
