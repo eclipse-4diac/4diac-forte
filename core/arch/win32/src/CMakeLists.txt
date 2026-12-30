@@ -12,6 +12,7 @@
 # *******************************************************************************/
 
 target_sources(forte-core PRIVATE
+        forte_architecture_shutdown_signal.cpp
         forte_architecture_time.cpp
         forte_sem.cpp
         forte_specific_architecture.cpp

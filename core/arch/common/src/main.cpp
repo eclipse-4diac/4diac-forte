@@ -14,41 +14,33 @@
  *******************************************************************************/
 
 #include <stdio.h>
-#include <signal.h>
 #include "forte/forteinstance.h"
 #include "forte/arch/forte_architecture.h"
+#include "forte/arch/forte_architecture_shutdown_signal.h"
 
 #include "forte/util/mainparam_utils.h"
 
 namespace {
   forte::C4diacFORTEInstance g4diacForteInstance;
 
-  void endForte(int) {
+  void endForte() {
     g4diacForteInstance.triggerDeviceShutdown();
   }
 
   void callOnExit() {
     forte::arch::CForteArchitecture::deinitialize();
   }
-
-  void hookSignals() {
-    signal(SIGINT, endForte);
-    signal(SIGTERM, endForte);
-#ifndef WIN32
-    signal(SIGHUP, endForte);
-#endif
-  }
 } // namespace
 
 int main(int argc, char *arg[]) {
+  // first, before any thread is started
+  forte::arch::CShutdownSignal shutdownSignal;
 
   if (auto result = forte::arch::CForteArchitecture::initialize(argc, arg); result != 0) {
     return result;
   }
 
   std::atexit(callOnExit);
-
-  hookSignals();
 
   const std::string ipPort = forte::util::CommandLineParser::parseCommandLineArguments(argc, arg);
   if (ipPort.empty() || ipPort.find(':') == std::string::npos) {
@@ -67,6 +59,7 @@ int main(int argc, char *arg[]) {
     return -1;
   }
 
+  shutdownSignal.listen(endForte);
   DEVLOG_INFO("FORTE is up and running\n");
   g4diacForteInstance.awaitDeviceShutdown();
   DEVLOG_INFO("FORTE finished\n");

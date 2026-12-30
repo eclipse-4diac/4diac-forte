@@ -16,6 +16,7 @@ target_sources(forte-core PUBLIC
         FILE_SET HEADERS
         FILES
         forte_architecture.h
+        forte_architecture_shutdown_signal.h
         forte_architecture_time.h
         forte_fileio.h
         forte_printer.h
