@@ -1,0 +1,66 @@
+#*******************************************************************************
+# Copyright (c) 2026 UniversalAutomation.org AISBL
+#
+# All rights reserved. This program and the accompanying materials
+# are made available under the terms of the Eclipse Public License v2.0
+# which accompanies this distribution, and is available at
+# http://www.eclipse.org/legal/epl-v20.html
+#
+# SPDX-License-Identifier: EPL-2.0
+#
+# Contributors:
+#   Israilov Sardor
+#*******************************************************************************
+ARG BASE_IMAGE=debian:trixie-slim
+FROM ${BASE_IMAGE} AS build
+
+RUN apt-get update \
+    && apt-get install --yes --no-install-recommends \
+        cmake \
+        g++ \
+        ninja-build \
+    && rm -rf /var/lib/apt/lists/*
+
+WORKDIR /src
+COPY . .
+
+RUN cmake -S . -B /build -G Ninja \
+        -DCMAKE_BUILD_TYPE=Release \
+        -DCMAKE_INSTALL_PREFIX=/opt/forte \
+        -DFORTE_LOGLEVEL=LOGINFO \
+        -DFORTE_ARCHITECTURE=Posix \
+        -DFORTE_COM_ETH=ON \
+        -DFORTE_COM_FBDK=ON \
+        -DFORTE_COM_LOCAL=ON \
+        -DFORTE_MODULE_CONVERT=ON \
+        -DFORTE_MODULE_IEC61131=ON \
+        -DFORTE_MODULE_UTILS=ON \
+        -DFORTE_TESTS=OFF \
+    && cmake --build /build --parallel \
+    && cmake --install /build --strip
+
+FROM ${BASE_IMAGE} AS runtime
+
+LABEL org.opencontainers.image.title="Eclipse 4diac FORTE" \
+      org.opencontainers.image.description="Eclipse 4diac FORTE IEC 61499 runtime environment" \
+      org.opencontainers.image.url="https://eclipse.dev/4diac/" \
+      org.opencontainers.image.licenses="EPL-2.0"
+
+RUN apt-get update \
+    && apt-get upgrade --yes \
+    && apt-get install --yes --no-install-recommends \
+        libstdc++6 \
+    && rm -rf /var/lib/apt/lists/* \
+    && groupadd --gid 10001 forte \
+    && useradd --uid 10001 --gid forte --no-create-home --shell /usr/sbin/nologin forte \
+    && install -d -o forte -g forte -m 0750 /var/lib/forte
+
+COPY --from=build /opt/forte/bin/forte /usr/local/bin/forte
+
+USER forte
+WORKDIR /var/lib/forte
+
+EXPOSE 61499/tcp
+
+ENTRYPOINT ["/usr/local/bin/forte"]
+CMD ["--listen", "0.0.0.0:61499"]
