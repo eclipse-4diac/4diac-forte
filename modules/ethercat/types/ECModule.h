@@ -19,6 +19,7 @@
 #include "forte/adapter.h"
 #include "forte/datatypes/forte_bool.h"
 #include "forte/datatypes/forte_wstring.h"
+#include "forte/datatypes/forte_string.h"
 #include "forte/io/configFB/io_slave_multi.h"
 #include "forte/io/device/io_controller.h"
 #include "forte/genfb.h"
@@ -31,7 +32,7 @@ namespace forte::eclipse4diac::io::ethercat {
 
     public:
       FORTE_ECModule(forte::StringId paInstanceNameId, CFBContainer &paContainer);
-      ~FORTE_ECModule() override;
+      ~FORTE_ECModule() override = default;
 
       void onDeviceStatus(ECBusDeviceHandler::DeviceStatus paStatus, ECBusDeviceHandler::DeviceStatus paOldStatus) override;
       void onDeviceDestroy() override;
@@ -106,7 +107,7 @@ namespace forte::eclipse4diac::io::ethercat {
       forte::CSocketPin<FORTE_ECBusAdapter_Socket> var_ModuleAdapterIn;
       forte::CPlugPin<FORTE_ECBusAdapter_Plug> var_ModuleAdapterOut;
 
-      std::unique_ptr<CIEC_ANY *[]> mGenDIs;
+      std::unique_ptr<CIEC_STRING[]> mGenDIs;
 
       std::vector<StringId> mDiNames;
       std::vector<StringId> mDoNames;
