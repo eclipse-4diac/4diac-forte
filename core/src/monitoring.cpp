@@ -240,16 +240,34 @@ namespace forte {
     return EMGMResponse::NoSuchObject;
   }
 
+  size_t CMonitoringHandler::estimateResponseSize() const {
+    if (mFBMonitoringList.empty()) {
+      return 0;
+    }
+    size_t est = 48 + mResource.getInstanceNameId().size();
+    for (const auto &entry : mFBMonitoringList) {
+      est +=
+          32 + entry.getFullFBName().size() + 72 * (entry.mWatchedDataPoints.size() + entry.mWatchedEventPoints.size());
+    }
+    return est;
+  }
+
   EMGMResponse CMonitoringHandler::readWatches(std::string &paResponse) {
     paResponse.clear();
     if (&mResource == &mResource.getParent()) {
       // we are in the device
+      size_t totalEst = 0;
+      for (auto *child : mResource.getChildren()) {
+        totalEst += static_cast<CResource *>(child)->getInternal().getMonitoringHandler().estimateResponseSize();
+      }
+      paResponse.reserve(totalEst);
       for (CFBContainer::TFBContainerList::iterator itRunner = mResource.getChildren().begin();
            itRunner != mResource.getChildren().end(); ++itRunner) {
         static_cast<CResource *>(*itRunner)->getInternal().getMonitoringHandler().readResourceWatches(paResponse);
       }
     } else {
       // we are within a resource
+      paResponse.reserve(estimateResponseSize());
       readResourceWatches(paResponse);
     }
 
