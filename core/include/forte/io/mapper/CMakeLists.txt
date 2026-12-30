@@ -19,4 +19,5 @@ target_sources(forte-core PUBLIC
         io_handle_bit.h
         io_mapper.h
         io_observer.h
+        safe_io_handle.h
 )

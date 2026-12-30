@@ -61,6 +61,7 @@ namespace forte::io {
 
     protected:
       virtual void onNewObserver(IOObserver &paObserver);
+      virtual void onObserverDetach(IOObserver &paObserver);
 
       IODeviceController &mController;
       CIEC_ANY::EDataTypeID mType;

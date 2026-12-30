@@ -42,6 +42,10 @@ namespace forte::io {
     // per default there is nothing to do for new observers
   }
 
+  void IOHandle::onObserverDetach(IOObserver &paObserver) {
+    // per default there is nothing to do when an observer detaches
+  }
+
   void IOHandle::onChange() {
     if (!isBound()) {
       return;

@@ -42,3 +42,6 @@ if (have_pthread_condattr_setclock)
 endif ()
 
 add_subdirectory(com)
+if (FORTE_MODULE_WDT)
+    target_sources(forte-core PRIVATE wdt_backend.cpp)
+endif ()
